@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 
-const URL = 'http://localhost:8765/';
+const URL = process.env.URL || 'http://localhost:8765/'; // produkcja: URL=https://oliver-dolski.github.io/trening/
 const OUT = process.env.OUT || '/tmp';
 const bledy = [];
 const ok = (warunek, opis) => { console.log(`${warunek ? 'OK  ' : 'BŁĄD'} ${opis}`); if (!warunek) process.exitCode = 1; };
