@@ -1,0 +1,242 @@
+// Synchronizacja z serwerem (worker/), wspólnym dla telefonu i Donny. Aplikacja zostaje offline-first:
+// zapis idzie najpierw do localStorage, a do kolejki trafia tylko id zmienionego wpisu. Wysyłka buduje
+// wpis z bieżących danych, więc kilka zmian tego samego wpisu to jeden POST. Bez adresu i tokenu nic nie wychodzi.
+//
+// Mapowanie dziennika na wpisy API:
+//   D.dni[data].jedzenie[i]  -> posilek, id na pozycji (b/t/w to bialko/tluszcz/wegle), usunięcie = usuniety:true
+//   D.dni[data].silownia+bieg -> jeden trening na dzień, id i znacznik w D.dni[data].trId/trZmieniono
+//   D.waga[data]              -> waga, id i znacznik w D.wagaMeta[data] (D.waga zostaje liczbą, jak było)
+
+const KLUCZ_SERWER = 'trening-serwer';
+const KLUCZ_TOKEN = 'trening-token';
+const KLUCZ_SYNC = 'trening-sync';
+const PACZKA = 200; // worker przyjmuje do 500 wpisów i 256 KB na żądanie
+
+let S = Object.assign({ kolejka: [], znacznik: 0, ostatnio: 0, stan: '' }, (() => {
+  try { return JSON.parse(localStorage.getItem(KLUCZ_SYNC)); } catch { return null; }
+})());
+const zapiszSync = () => localStorage.setItem(KLUCZ_SYNC, JSON.stringify(S));
+const ustawienia = () => ({ serwer: localStorage.getItem(KLUCZ_SERWER) || '', token: localStorage.getItem(KLUCZ_TOKEN) || '' });
+
+// Safari przed 15.4 nie ma randomUUID
+function noweId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 15) | 64;
+  b[8] = (b[8] & 63) | 128;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+const maTrening = (d) => Object.values(d.silownia || {}).some((s) => s?.some((x) => x && (x.kg !== '' || x.powt !== ''))) || !!(d.bieg && (d.bieg.km || d.bieg.min));
+
+// Migracja danych sprzed synchronizacji: każdy wpis dostaje id i znacznik czasu, nic nie znika.
+function migrujId() {
+  let zmiana = false;
+  const teraz = Date.now();
+  D.wagaMeta ??= {};
+  for (const d of Object.values(D.dni)) {
+    for (const j of d.jedzenie || []) {
+      if (!j.id) { j.id = noweId(); j.zmieniono = teraz; j.zrodlo ??= 'telefon'; zmiana = true; }
+    }
+    if (!d.trId && maTrening(d)) { d.trId = noweId(); d.trZmieniono = teraz; zmiana = true; }
+  }
+  for (const data of Object.keys(D.waga)) {
+    if (!D.wagaMeta[data]) { D.wagaMeta[data] = { id: noweId(), zmieniono: teraz }; zmiana = true; }
+  }
+  if (zmiana) zapisz();
+  return zmiana;
+}
+
+const num = (v) => {
+  const n = Number(String(v ?? '').replace(',', '.'));
+  return v === '' || v == null || !Number.isFinite(n) ? null : n;
+};
+
+// wszystkie wpisy lokalne w formacie API, po id
+function wpisyLokalne() {
+  const w = {};
+  for (const [data, d] of Object.entries(D.dni)) {
+    for (const j of d.jedzenie || []) {
+      if (!j.id) continue;
+      const baza = { id: j.id, typ: 'posilek', data, zmieniono: j.zmieniono || 0 };
+      w[j.id] = j.usuniety ? { ...baza, usuniety: true } : {
+        ...baza, nazwa: String(j.nazwa || 'Posiłek').slice(0, 200), kcal: num(j.kcal) ?? 0, bialko: num(j.b) ?? 0,
+        tluszcz: num(j.t) ?? 0, wegle: num(j.w) ?? 0, ...(num(j.g) != null ? { g: num(j.g) } : {}), zrodlo: j.zrodlo === 'donna' ? 'donna' : 'telefon',
+      };
+    }
+    if (d.trId) {
+      const cwiczenia = Object.entries(d.silownia || {}).map(([nazwa, serie]) => ({
+        nazwa,
+        // seria bez kg to ćwiczenie z ciężarem ciała; seria bez powtórzeń jeszcze nie jest zrobiona
+        serie: (serie || []).filter((s) => s && num(s.powt) != null).map((s) => ({ kg: num(s.kg) ?? 0, powt: num(s.powt) })),
+      })).filter((c) => c.serie.length);
+      const t = { id: d.trId, typ: 'trening', data, zmieniono: d.trZmieniono || 0, cwiczenia };
+      if (d.bieg && (num(d.bieg.km) != null || num(d.bieg.min) != null)) t.bieg = { km: num(d.bieg.km) ?? 0, min: num(d.bieg.min) ?? 0 };
+      w[d.trId] = t;
+    }
+  }
+  for (const [data, m] of Object.entries(D.wagaMeta || {})) {
+    const baza = { id: m.id, typ: 'waga', data, zmieniono: m.zmieniono || 0 };
+    if (D.waga[data] == null) w[m.id] = { ...baza, usuniety: true };
+    else if (num(D.waga[data]) >= 20 && num(D.waga[data]) <= 400) w[m.id] = { ...baza, kg: num(D.waga[data]) };
+  }
+  return w;
+}
+
+// ---------- zmiany lokalne ----------
+
+function doKolejki(id) {
+  if (!S.kolejka.includes(id)) S.kolejka.push(id);
+  zapiszSync();
+  zaplanujSync();
+}
+
+function zmianaPosilku(j) {
+  j.id ??= noweId();
+  j.zmieniono = Date.now();
+  doKolejki(j.id);
+}
+
+function zmianaTreningu(iso) {
+  const d = dzien(iso);
+  d.trId ??= noweId();
+  d.trZmieniono = Date.now();
+  doKolejki(d.trId);
+}
+
+function zmianaWagi(iso) {
+  D.wagaMeta ??= {};
+  const m = (D.wagaMeta[iso] ??= { id: noweId() });
+  m.zmieniono = Date.now();
+  doKolejki(m.id);
+}
+
+// po podłączeniu serwera albo imporcie kopii wszystko lokalne idzie raz na serwer; serwer bierze nowsze
+function wszystkoDoKolejki() {
+  migrujId();
+  S.kolejka = [...new Set([...S.kolejka, ...Object.keys(wpisyLokalne())])];
+  zapiszSync();
+}
+
+// ---------- scalanie z serwera (last-write-wins po "zmieniono") ----------
+
+function znajdzPosilek(id) {
+  for (const d of Object.values(D.dni)) {
+    const i = (d.jedzenie || []).findIndex((j) => j.id === id);
+    if (i >= 0) return { lista: d.jedzenie, i, j: d.jedzenie[i] };
+  }
+  return null;
+}
+
+function zastosuj(w) {
+  if (!w || !w.id || !w.data || typeof w.zmieniono !== 'number') return false;
+  if (w.typ === 'posilek') {
+    const lok = znajdzPosilek(w.id);
+    if (lok && (lok.j.zmieniono || 0) >= w.zmieniono) return false;
+    if (!lok && w.usuniety) return false;
+    if (lok) lok.lista.splice(lok.i, 1);
+    const j = w.usuniety
+      ? { ...lok.j, zmieniono: w.zmieniono, usuniety: true }
+      : { id: w.id, zmieniono: w.zmieniono, nazwa: w.nazwa, g: w.g ?? null, kcal: Number(w.kcal) || 0, b: Number(w.bialko) || 0, t: Number(w.tluszcz) || 0, w: Number(w.wegle) || 0, zrodlo: w.zrodlo || 'donna' };
+    dzien(w.data).jedzenie.push(j);
+  } else if (w.typ === 'trening') {
+    const d = dzien(w.data);
+    if ((d.trZmieniono || 0) >= w.zmieniono) return false;
+    d.silownia = {};
+    if (!w.usuniety) for (const c of w.cwiczenia || []) d.silownia[c.nazwa] = (c.serie || []).map((s) => ({ kg: String(s.kg ?? ''), powt: String(s.powt ?? '') }));
+    d.bieg = !w.usuniety && w.bieg ? { km: String(w.bieg.km ?? ''), min: String(w.bieg.min ?? '') } : null;
+    if (d.trId && d.trId !== w.id) S.kolejka = S.kolejka.filter((id) => id !== d.trId);
+    d.trId = w.id;
+    d.trZmieniono = w.zmieniono;
+  } else if (w.typ === 'waga') {
+    D.wagaMeta ??= {};
+    const m = D.wagaMeta[w.data];
+    if (m && (m.zmieniono || 0) >= w.zmieniono) return false;
+    if (w.usuniety) delete D.waga[w.data];
+    else D.waga[w.data] = Number(w.kg);
+    if (m && m.id !== w.id) S.kolejka = S.kolejka.filter((id) => id !== m.id);
+    D.wagaMeta[w.data] = { id: w.id, zmieniono: w.zmieniono };
+  } else return false;
+  // serwer ma nowszą wersję, więc lokalna z kolejki już nic nie wnosi
+  S.kolejka = S.kolejka.filter((id) => id !== w.id);
+  return true;
+}
+
+// ---------- wymiana z serwerem ----------
+
+let trwa = false, ponow = false, zwlokaSync;
+
+function zaplanujSync() {
+  clearTimeout(zwlokaSync);
+  zwlokaSync = setTimeout(synchronizuj, 1500);
+}
+
+async function zapytanie(sciezka, opcje = {}) {
+  const { serwer, token } = ustawienia();
+  const r = await fetch(serwer + sciezka, { ...opcje, cache: 'no-store', headers: { ...(opcje.headers || {}), Authorization: `Bearer ${token}` } });
+  if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
+  return r.json();
+}
+
+async function synchronizuj() {
+  const { serwer, token } = ustawienia();
+  if (!serwer || !token) return null;
+  if (trwa) { ponow = true; return null; }
+  if (navigator.onLine === false) {
+    S.stan = 'offline';
+    zapiszSync();
+    pokazStanSync();
+    return null;
+  }
+  trwa = true;
+  let zmienione = 0;
+  try {
+    migrujId();
+    let lokalne = wpisyLokalne();
+    const wyslane = {};
+    const doWyslania = S.kolejka.map((id) => lokalne[id]).filter(Boolean);
+    for (let i = 0; i < doWyslania.length; i += PACZKA) {
+      const paczka = doWyslania.slice(i, i + PACZKA);
+      await zapytanie('/wpisy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wpisy: paczka }) });
+      paczka.forEach((w) => (wyslane[w.id] = w.zmieniono));
+    }
+    // co zmieniło się w trakcie wysyłki, zostaje w kolejce na następny raz
+    lokalne = wpisyLokalne();
+    S.kolejka = S.kolejka.filter((id) => lokalne[id] && lokalne[id].zmieniono !== wyslane[id]);
+
+    const odp = await zapytanie(`/wpisy?od=${S.znacznik || 0}`);
+    for (const w of odp.wpisy || []) if (zastosuj(w)) zmienione++;
+    if (typeof odp.teraz === 'number') S.znacznik = odp.teraz;
+    if (zmienione) zapisz();
+    S.ostatnio = Date.now();
+    S.stan = 'ok';
+  } catch (e) {
+    S.stan = e.status === 401 ? 'token' : e.status ? `blad ${e.status}` : 'offline';
+  } finally {
+    trwa = false;
+    zapiszSync();
+  }
+  // nie przerysowuj ekranu pod palcami, gdy ktoś właśnie wpisuje serię
+  if (zmienione && !['INPUT', 'SELECT'].includes(document.activeElement?.tagName)) widoki[biezacy]();
+  pokazStanSync();
+  if (ponow) { ponow = false; synchronizuj(); }
+  return S.stan;
+}
+
+function opisStanuSync() {
+  const { serwer, token } = ustawienia();
+  if (!serwer || !token) return 'Wyłączona. Dane są tylko na tym telefonie.';
+  const czekaja = S.kolejka.length ? ` Czeka na wysłanie: ${S.kolejka.length}.` : '';
+  const kiedy = S.ostatnio ? new Date(S.ostatnio).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'jeszcze nie';
+  const stan = { ok: 'Połączono.', offline: 'Brak połączenia, spróbuję, gdy wróci sieć.', token: 'Serwer odrzucił token. Sprawdź go.' }[S.stan] || (S.stan ? `Serwer zwrócił błąd (${S.stan.replace('blad ', '')}).` : '');
+  return `${stan} Ostatnia synchronizacja: ${kiedy}.${czekaja}`.trim();
+}
+
+function pokazStanSync() {
+  const el = document.getElementById('s-stan');
+  if (el) el.textContent = opisStanuSync();
+}
+
+window.addEventListener('online', synchronizuj);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && synchronizuj());

@@ -1,4 +1,4 @@
-// Trening: plan, dziennik, kalorie. Wszystkie dane tylko w localStorage tego telefonu.
+// Trening: plan, dziennik, kalorie. Dane w localStorage tego telefonu; z tokenem w Profilu także na serwerze (sync.js).
 
 const KLUCZ = 'trening-v1';
 const $ = (s, el = document) => el.querySelector(s);
@@ -14,7 +14,7 @@ function wczytaj() {
     return {};
   }
 }
-let D = Object.assign({ profil: null, dni: {}, waga: {}, produkty: [], ostatnie: [] }, wczytaj());
+let D = Object.assign({ profil: null, dni: {}, waga: {}, wagaMeta: {}, produkty: [], ostatnie: [] }, wczytaj());
 // Nowy plan od START_PLANU: starszy profil dostaje nową datę startu i cel wagi, raz.
 if (D.profil && !D.profil.plan2) {
   if (!D.profil.start || D.profil.start < START_PLANU) D.profil.start = START_PLANU;
@@ -108,8 +108,17 @@ function ostatniaWaga() {
   return k.length ? D.waga[k[k.length - 1]] : null;
 }
 
+const zjedzone = (jedzenie) => jedzenie.filter((j) => !j.usuniety);
+
 function suma(jedzenie) {
-  return jedzenie.reduce((a, j) => ({ kcal: a.kcal + j.kcal, b: a.b + j.b, t: a.t + j.t, w: a.w + j.w }), { kcal: 0, b: 0, t: 0, w: 0 });
+  return zjedzone(jedzenie).reduce((a, j) => ({ kcal: a.kcal + j.kcal, b: a.b + j.b, t: a.t + j.t, w: a.w + j.w }), { kcal: 0, b: 0, t: 0, w: 0 });
+}
+
+// posiłki zapisane przez Donnę liczą się do bilansu jak każde inne; tu tylko krótka informacja ile
+function odDonny(jedzenie) {
+  const od = zjedzone(jedzenie).filter((j) => j.zrodlo === 'donna');
+  if (!od.length) return '';
+  return `<p class="wskazowka od-donny-suma">W tym od Donny: ${od.length} ${od.length === 1 ? 'posiłek' : od.length < 5 ? 'posiłki' : 'posiłków'}, ${zaokr(suma(od).kcal)} kcal.</p>`;
 }
 
 function porcja(prod, g) {
@@ -180,7 +189,7 @@ function dzis() {
 
   if (c) {
     html += `<section class="karta"><h2>Jedzenie dziś</h2>${pasek('Kalorie', s.kcal, c.kcal, 'kcal')}${pasek('Białko', s.b, c.b, 'g')}
-      ${pasek('Węglowodany', s.w, c.w, 'g')}${pasek('Tłuszcz', s.t, c.t, 'g')}
+      ${pasek('Węglowodany', s.w, c.w, 'g')}${pasek('Tłuszcz', s.t, c.t, 'g')}${odDonny(d.jedzenie)}
       <button class="glowny" id="dodaj-jedzenie">Dodaj jedzenie</button></section>`;
   }
   ekran.innerHTML = html;
@@ -191,6 +200,7 @@ function dzis() {
       const lista = (d.silownia[cw.nazwa] ??= []);
       lista[inp.dataset.n] ??= { kg: '', powt: '' };
       lista[inp.dataset.n][inp.dataset.pole] = inp.value.replace(',', '.');
+      zmianaTreningu(iso);
       zapisz();
     };
   });
@@ -201,6 +211,7 @@ function dzis() {
         d.bieg ??= {};
         d.bieg[p] = e.target.value.replace(',', '.');
         $('#bieg-tempo').textContent = tempo(d.bieg);
+        zmianaTreningu(iso);
         zapisz();
       };
     });
@@ -263,17 +274,28 @@ function jedzenie() {
   const c = cele(iso);
   const s = suma(d.jedzenie);
   let html = `<h1>Jedzenie</h1><section class="karta">${pasek('Kalorie', s.kcal, c.kcal, 'kcal')}${pasek('Białko', s.b, c.b, 'g')}
-    ${pasek('Węglowodany', s.w, c.w, 'g')}${pasek('Tłuszcz', s.t, c.t, 'g')}<button class="glowny" id="dodaj">Dodaj jedzenie</button></section>
+    ${pasek('Węglowodany', s.w, c.w, 'g')}${pasek('Tłuszcz', s.t, c.t, 'g')}${odDonny(d.jedzenie)}<button class="glowny" id="dodaj">Dodaj jedzenie</button></section>
     <section class="karta"><h2>Zjedzone dziś</h2>`;
-  if (!d.jedzenie.length) html += `<p class="wskazowka">Nic jeszcze nie dodałeś.</p>`;
+  if (!zjedzone(d.jedzenie).length) html += `<p class="wskazowka">Nic jeszcze nie dodałeś.</p>`;
   else {
     html += `<ul class="lista">`;
-    d.jedzenie.forEach((j, i) => (html += `<li><span>${esc(j.nazwa)} <small>${j.g} g</small></span><span>${j.kcal} kcal <button class="usun" data-i="${i}">×</button></span></li>`));
+    d.jedzenie.forEach((j, i) => {
+      if (j.usuniety) return;
+      const opis = [j.g ? `${j.g} g` : '', j.zrodlo === 'donna' ? '<span class="od-donny">Donna</span>' : ''].filter(Boolean).join(' ');
+      html += `<li><span>${esc(j.nazwa)} <small>${opis}</small></span><span>${j.kcal} kcal <button class="usun" data-i="${i}">×</button></span></li>`;
+    });
     html += `</ul>`;
   }
   ekran.innerHTML = html + `</section>`;
   $('#dodaj').onclick = () => oknoJedzenia(iso);
-  ekran.querySelectorAll('.usun').forEach((b) => (b.onclick = () => { d.jedzenie.splice(b.dataset.i, 1); zapisz(); jedzenie(); }));
+  ekran.querySelectorAll('.usun').forEach((b) => (b.onclick = () => {
+    // usunięcie zostaje jako znacznik, żeby serwer i Donna też je dostali
+    const j = d.jedzenie[b.dataset.i];
+    j.usuniety = true;
+    zmianaPosilku(j);
+    zapisz();
+    jedzenie();
+  }));
 }
 
 // ---------- dodawanie jedzenia ----------
@@ -351,7 +373,9 @@ function oknoPorcji(iso, prod) {
   $('#ok', okno).onclick = () => {
     const g = Number(pole.value.replace(',', '.'));
     if (!g) return;
-    dzien(iso).jedzenie.push(porcja(prod, g));
+    const j = { ...porcja(prod, g), zrodlo: 'telefon' };
+    dzien(iso).jedzenie.push(j);
+    zmianaPosilku(j);
     D.ostatnie = [prod, ...D.ostatnie.filter((o) => o.nazwa !== prod.nazwa)].slice(0, 15);
     zapisz();
     okno.close();
@@ -460,6 +484,7 @@ function postep() {
     const kg = Number($('#nowa-waga').value.replace(',', '.'));
     if (!kg) return;
     D.waga[iso] = kg;
+    zmianaWagi(iso);
     zapisz();
     postep();
   };
@@ -556,7 +581,10 @@ function profil() {
     const nowy = { waga: n('#p-waga'), wzrost: n('#p-wzrost'), wiek: n('#p-wiek'), plec: $('#p-plec').value, start: $('#p-start').value, cel: n('#p-cel') || CEL_WAGI, korekta: p.korekta || 0, korektaData: p.korektaData, plan2: true };
     if (!nowy.waga || !nowy.wzrost || !nowy.wiek) return alert('Uzupełnij wagę, wzrost i wiek.');
     D.profil = nowy;
-    D.waga[dzisISO()] ??= nowy.waga;
+    if (D.waga[dzisISO()] == null) {
+      D.waga[dzisISO()] = nowy.waga;
+      zmianaWagi(dzisISO());
+    }
     zapisz();
     pokaz('dzis');
   };
@@ -569,8 +597,10 @@ function profil() {
     const inp = Object.assign(document.createElement('input'), { type: 'file', accept: 'application/json' });
     inp.onchange = async () => {
       try {
-        D = Object.assign({ profil: null, dni: {}, waga: {}, produkty: [], ostatnie: [] }, JSON.parse(await inp.files[0].text()));
+        D = Object.assign({ profil: null, dni: {}, waga: {}, wagaMeta: {}, produkty: [], ostatnie: [] }, JSON.parse(await inp.files[0].text()));
+        wszystkoDoKolejki();
         zapisz();
+        zaplanujSync();
         pokaz('dzis');
       } catch {
         alert('To nie jest plik kopii z tej aplikacji.');
@@ -581,4 +611,6 @@ function profil() {
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+migrujId();
 pokaz('dzis');
+synchronizuj();

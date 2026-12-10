@@ -116,3 +116,7 @@ video { width: 100%; border-radius: 12px; background: #000; max-height: 260px; o
 .w-opis { fill: var(--tekst); font-size: 12px; }
 .w-linia { fill: none; stroke: var(--akcent); stroke-width: 2; }
 .w-pkt { fill: var(--akcent); stroke: var(--karta); stroke-width: 2; }
+
+/* posiłki zapisane przez Donnę: subtelna etykieta, liczą się do bilansu jak każde inne */
+.od-donny { color: var(--akcent); font-size: 12px; border: 1px solid var(--linia); border-radius: 6px; padding: 0 5px; margin-left: 4px; }
+.od-donny-suma { margin-top: 2px; }
