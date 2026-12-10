@@ -131,7 +131,9 @@ async function zapiszWpisy(env, nowe) {
     }
     if (zmiana) {
       await env.DANE.put('m:' + miesiac, JSON.stringify(mapa));
-      indeks[miesiac] = odebrano;
+      // KV nie ma transakcji: równoległy POST może nadpisać ten miesiąc (patrz README, "Znane ryzyko");
+      // max chroni przynajmniej przed cofnięciem czasu miesiąca w indeksie
+      indeks[miesiac] = Math.max(Number(indeks[miesiac]) || 0, odebrano);
     }
   }
   if (zapisane) await env.DANE.put('indeks', JSON.stringify(indeks));

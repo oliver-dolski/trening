@@ -38,6 +38,12 @@ Zmiana daty wpisu to usunięcie starego i nowy wpis, bo wpisy leżą w kluczu mi
 KV na planie Free ma 1000 zapisów dziennie, więc zamiast klucza na wpis jest klucz na miesiąc
 (`m:RRRR-MM`) i `indeks` (miesiąc na czas ostatniego zapisu). Jeden POST to najwyżej 2-3 zapisy.
 
+Znane ryzyko: KV nie ma transakcji, a POST to odczyt, zmiana i zapis całego miesiąca. Dwa POST-y
+z różnych miejsc (telefon i Donna) w odstępie do ~60 s mogą się nadpisać i wpis z jednego zniknie
+z serwera, choć klient uzna go za wysłany. Przy kilku zapisach dziennie to rzadkie; indeks bierze
+najnowszy czas miesiąca, żeby przynajmniej nie cofał `od`. Pełna poprawka to przeniesienie zapisu
+do Durable Object (jedna instancja szereguje zapisy) albo D1, co zmienia wdrożenie.
+
 ### Wdrożenie workera (jednorazowo, na Macu)
 
 Wykonuje Oliver albo Donna po jego zgodzie. Potrzebny `npx wrangler` i konto Cloudflare.
