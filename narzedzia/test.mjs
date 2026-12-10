@@ -148,6 +148,8 @@ const P = await t.evaluate(() => {
     brak: progresja(nogi, [], false),
     poLzejszym: progresja(nogi, [{ ...s(60, 10, 10), lzej: true }, s(60, 12, 12, 12)], false),
     niepelna: progresja(nogi, [s(60, 12, 12)], false),
+    pusteKg: progresja(gora, [s('', 12, 12, 12), s(15, 10, 10, 10)], false),
+    pusteKgNiepelna: progresja(nogi, [s('', 8, 7), s(60, 10, 10, 10)], false),
   };
 });
 ok(P.gora12.kg === 62.5 && P.gora12.powt === 8 && P.gora12.tekst.includes('12/12/12') && P.gora12.tekst.includes('+2,5 kg'), `progresja: wszystkie serie na górze, nogi +2,5 kg (${P.gora12.tekst})`);
@@ -159,6 +161,8 @@ ok(P.lzejszy.kg === 60 && P.lzejszy.tekst.includes('lżejszy'), 'progresja: tydz
 ok(P.brak.kg === null && P.brak.tekst.startsWith('Pierwszy raz'), 'progresja: brak historii, brak propozycji');
 ok(P.poLzejszym.kg === 62.5, 'progresja: tydzień lżejszy pominięty w ocenie');
 ok(P.niepelna.kg === 60, 'progresja: niepełna sesja nie daje skoku ciężaru');
+ok(P.pusteKg.kg === 16.25, `progresja: same powtórzenia bez kg liczą się od poprzedniego ciężaru (${P.pusteKg.kg})`);
+ok(P.pusteKgNiepelna.kg === 60, `progresja: niepełna sesja bez kg nie zeruje ciężaru (${P.pusteKgNiepelna.kg})`);
 
 // bez tokenu: aplikacja działa jak dotąd i nie wysyła nic
 await t.fill('#p-waga', '64'); await t.fill('#p-wzrost', '177'); await t.fill('#p-wiek', '22');
@@ -168,6 +172,9 @@ ok((await t.textContent('.cwiczenie .progresja')).startsWith('Pierwszy raz'), 'e
 await t.evaluate(() => { D.dni['2026-12-07'] = { silownia: { 'Przysiad ze sztangą': [1, 2, 3, 4].map(() => ({ kg: '80', powt: '8' })) }, bieg: null, jedzenie: [] }; pokaz('dzis'); });
 const linia = await t.textContent('.cwiczenie .progresja');
 ok(linia.startsWith('Dziś: 82,5 kg x 6'), `ekran treningu: dziś X kg x Y (${linia})`);
+await t.fill('.seria input[data-pole="powt"]', '6');
+ok(await t.inputValue('.seria input[data-pole="kg"]') === '82.5', 'ekran treningu: same powtórzenia wpisują proponowany ciężar');
+await t.evaluate(() => { delete D.dni['2026-12-14']; zapisz(); pokaz('dzis'); });
 await t.click('#dodaj-jedzenie'); await t.click('#wlasny');
 await t.fill('#w-nazwa', 'Ryż'); await t.fill('#w-kcal', '350'); await t.fill('#w-b', '7');
 await t.click('#ok'); await t.fill('#gramy', '100'); await t.click('#ok');

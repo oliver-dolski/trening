@@ -158,12 +158,13 @@ function dzis() {
   const podtytul = przedStartem
     ? `Plan startuje ${new Date(D.profil.start).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })}`
     : `Tydzień ${tydzienPlanu(iso) + 1} z ${PLAN_BIEGOWY.length}${TYDZIEN_LZEJSZY(tydzienPlanu(iso)) ? ', lżejszy' : ''}`;
+  const sugestie = [];
   let html = `<h1>${esc(nazwaDnia)}</h1><p class="podtytul">${podtytul}</p>`;
   html += `<section class="karta"><h2>${esc(plan.nazwa)}</h2>`;
   if (plan.rodzaj === 'silownia') {
     html += `<p class="wskazowka">${plan.lzej ? 'Tydzień lżejszy: seria mniej, ciężar jak ostatnio. ' : ''}Rozgrzewka 5 min na rowerku, potem 1-2 lekkie serie pierwszego ćwiczenia. Ostatnia seria z 1-2 powtórzeniami zapasu.</p>`;
     plan.cwiczenia.forEach((cw, i) => {
-      const sug = sugestia(cw, iso, plan.lzej);
+      const sug = (sugestie[i] = sugestia(cw, iso, plan.lzej));
       const zapis = d.silownia[cw.nazwa] || [];
       html += `<div class="cwiczenie"><div class="cw-naglowek"><strong>${esc(cw.nazwa)}</strong>
         <span>${cw.serie} x ${cw.powt[0]}-${cw.powt[1]}</span></div><p class="wskazowka progresja">${esc(sug.tekst)}</p><div class="serie">`;
@@ -200,6 +201,11 @@ function dzis() {
       const lista = (d.silownia[cw.nazwa] ??= []);
       lista[inp.dataset.n] ??= { kg: '', powt: '' };
       lista[inp.dataset.n][inp.dataset.pole] = inp.value.replace(',', '.');
+      // ciężar z propozycji widać tylko jako placeholder; wpisane same powtórzenia znaczą, że go przyjęto
+      if (inp.dataset.pole === 'powt' && inp.value !== '' && lista[inp.dataset.n].kg === '' && sugestie[inp.dataset.cw].kg !== '') {
+        lista[inp.dataset.n].kg = String(sugestie[inp.dataset.cw].kg);
+        ekran.querySelector(`.seria input[data-cw="${inp.dataset.cw}"][data-n="${inp.dataset.n}"][data-pole="kg"]`).value = lista[inp.dataset.n].kg;
+      }
       zmianaTreningu(iso);
       zapisz();
     };

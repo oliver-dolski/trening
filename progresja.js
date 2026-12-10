@@ -16,7 +16,20 @@ function serieSesji(s) {
   return (s?.serie || [])
     .map((x) => ({ kg: Number(String(x?.kg ?? '').replace(',', '.')), powt: Number(x?.powt), pusteKg: x?.kg === '' || x?.kg == null }))
     .filter((x) => Number.isFinite(x.powt) && x.powt > 0 && Number.isFinite(x.kg))
-    .map((x) => ({ kg: x.pusteKg ? 0 : x.kg, powt: x.powt }));
+    .map((x) => ({ kg: x.pusteKg ? null : x.kg, powt: x.powt }));
+}
+
+// puste kg to zwykle przyjęty bez przepisywania ciężar z propozycji, a nie 0 kg: bierzemy ciężar
+// roboczy najbliższej starszej sesji z wpisanym kg (brak takiej: 0, ćwiczenie z ciężarem ciała)
+function uzupelnijKg(historia) {
+  const wynik = [];
+  let znany = 0;
+  for (const s of [...(historia || [])].reverse()) {
+    const serie = serieSesji(s).map((x) => ({ kg: x.kg ?? znany, powt: x.powt }));
+    if (serie.length) znany = Math.max(...serie.map((x) => x.kg));
+    wynik.unshift({ ...s, serie });
+  }
+  return wynik;
 }
 
 // ciężar roboczy sesji to najcięższa seria, powtórzenia liczone tylko z serii na tym ciężarze
@@ -40,6 +53,7 @@ function zaokraglij(kg, krok) {
 }
 
 function progresja(cw, historia, lzej) {
+  historia = uzupelnijKg(historia);
   const [od, doG] = cw.powt;
   // lżejszy tydzień ma serię mniej i ten sam ciężar, więc nie mówi nic o progresji: pomijamy go w ocenie
   const sesje = (historia || []).filter((s) => !s.lzej).map(opis).filter(Boolean);
