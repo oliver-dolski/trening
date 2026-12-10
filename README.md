@@ -29,7 +29,7 @@ Usunięcie to wpis z `usuniety:true` (nagrobek), żeby drugi klient też się o 
 | typ | pola | skąd w aplikacji (`app.js`, `D.dni[data]`) |
 |---|---|---|
 | `posilek` | `nazwa, kcal, bialko, tluszcz?, wegle?, g?, zrodlo:"donna"\|"telefon"` | pozycja z `jedzenie[]`: `b` na `bialko`, `t` na `tluszcz`, `w` na `wegle`, `g` bez zmian |
-| `trening` | `nazwa?, cwiczenia:[{nazwa, serie:[{kg, powt}]}], bieg?:{km, min}` | `silownia` (mapa nazwa ćwiczenia na serie) jako lista `cwiczenia`, `bieg` bez zmian; jeden wpis na dzień |
+| `trening` | `nazwa?, cwiczenia:[{nazwa, serie:[{kg, powt}]}], bieg?:{km, min}` | `silownia` (mapa nazwa ćwiczenia na serie) jako lista `cwiczenia`, `bieg` bez zmian; jeden wpis na dzień, inny trening z serwera na ten dzień telefon scala ze swoim, a stare id odsyła jako `usuniety` |
 | `waga` | `kg` | `D.waga[data]` |
 
 Liczby mogą przyjść jako tekst (`"72.5"`), tak jak trzyma je formularz; serwer zamienia je na liczby.
