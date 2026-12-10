@@ -1,0 +1,14 @@
+# Worker synchronizacji dziennika: telefon (PWA) i Donna (narzedzia/donna.sh).
+# account_id celowo brak: wrangler bierze konto z `wrangler login`. Repo jest publiczne.
+name = "trening-sync"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://oliver-dolski.github.io"
+
+# id uzupełnij po `wrangler kv namespace create DANE` (instrukcja w README.md).
+# Samo id nie jest sekretem, ale bez tokenu nic nie daje.
+[[kv_namespaces]]
+binding = "DANE"
+id = "UZUPELNIJ_ID_KV"
