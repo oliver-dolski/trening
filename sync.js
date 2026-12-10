@@ -12,7 +12,7 @@ const KLUCZ_TOKEN = 'trening-token';
 const KLUCZ_SYNC = 'trening-sync';
 const PACZKA = 200; // worker przyjmuje do 500 wpisów i 256 KB na żądanie
 
-let S = Object.assign({ kolejka: [], znacznik: 0, ostatnio: 0, stan: '' }, (() => {
+let S = Object.assign({ kolejka: [], odrzucone: [], znacznik: 0, ostatnio: 0, stan: '' }, (() => {
   try { return JSON.parse(localStorage.getItem(KLUCZ_SYNC)); } catch { return null; }
 })());
 const zapiszSync = () => localStorage.setItem(KLUCZ_SYNC, JSON.stringify(S));
@@ -88,6 +88,7 @@ function wpisyLokalne() {
 
 function doKolejki(id) {
   if (!S.kolejka.includes(id)) S.kolejka.push(id);
+  S.odrzucone = (S.odrzucone || []).filter((x) => x !== id); // poprawiony wpis dostaje drugą szansę
   zapiszSync();
   zaplanujSync();
 }
@@ -175,8 +176,28 @@ function zaplanujSync() {
 async function zapytanie(sciezka, opcje = {}) {
   const { serwer, token } = ustawienia();
   const r = await fetch(serwer + sciezka, { ...opcje, cache: 'no-store', headers: { ...(opcje.headers || {}), Authorization: `Bearer ${token}` } });
-  if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status });
+  if (!r.ok) {
+    const blad = await r.json().then((j) => j?.blad, () => '');
+    throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status, blad: String(blad || '') });
+  }
   return r.json();
+}
+
+// Worker odrzuca całą paczkę, gdy jeden wpis nie przejdzie walidacji ("wpis 3: zla seria").
+// Taki wpis odkładamy na bok (zostaje lokalnie, wraca do kolejki po edycji) i wysyłamy resztę,
+// inaczej jedna literówka w serii blokowałaby synchronizację na zawsze.
+async function wyslijPaczke(paczka) {
+  for (;;) {
+    try {
+      if (paczka.length) await zapytanie('/wpisy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wpisy: paczka }) });
+      return;
+    } catch (e) {
+      const m = e.status === 400 && /^wpis (\d+):/.exec(e.blad);
+      if (!m || !paczka[m[1]]) throw e;
+      const [zly] = paczka.splice(Number(m[1]), 1);
+      S.odrzucone = [...new Set([...(S.odrzucone || []), zly.id])];
+    }
+  }
 }
 
 async function synchronizuj() {
@@ -196,21 +217,27 @@ async function synchronizuj() {
     let lokalne = wpisyLokalne();
     const wyslane = {};
     const doWyslania = S.kolejka.map((id) => lokalne[id]).filter(Boolean);
-    for (let i = 0; i < doWyslania.length; i += PACZKA) {
-      const paczka = doWyslania.slice(i, i + PACZKA);
-      await zapytanie('/wpisy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wpisy: paczka }) });
-      paczka.forEach((w) => (wyslane[w.id] = w.zmieniono));
+    let bladWysylki = null;
+    try {
+      for (let i = 0; i < doWyslania.length; i += PACZKA) {
+        const paczka = doWyslania.slice(i, i + PACZKA);
+        await wyslijPaczke(paczka);
+        paczka.forEach((w) => (wyslane[w.id] = w.zmieniono));
+      }
+    } catch (e) {
+      if (e.status === 401 || !e.status) throw e;
+      bladWysylki = e; // błąd serwera przy wysyłce nie blokuje pobrania posiłków od Donny
     }
     // co zmieniło się w trakcie wysyłki, zostaje w kolejce na następny raz
     lokalne = wpisyLokalne();
-    S.kolejka = S.kolejka.filter((id) => lokalne[id] && lokalne[id].zmieniono !== wyslane[id]);
+    S.kolejka = S.kolejka.filter((id) => lokalne[id] && lokalne[id].zmieniono !== wyslane[id] && !S.odrzucone.includes(id));
 
     const odp = await zapytanie(`/wpisy?od=${S.znacznik || 0}`);
     for (const w of odp.wpisy || []) if (zastosuj(w)) zmienione++;
     if (typeof odp.teraz === 'number') S.znacznik = odp.teraz;
     if (zmienione) zapisz();
     S.ostatnio = Date.now();
-    S.stan = 'ok';
+    S.stan = bladWysylki ? `blad ${bladWysylki.status}` : 'ok';
   } catch (e) {
     S.stan = e.status === 401 ? 'token' : e.status ? `blad ${e.status}` : 'offline';
   } finally {
@@ -228,9 +255,10 @@ function opisStanuSync() {
   const { serwer, token } = ustawienia();
   if (!serwer || !token) return 'Wyłączona. Dane są tylko na tym telefonie.';
   const czekaja = S.kolejka.length ? ` Czeka na wysłanie: ${S.kolejka.length}.` : '';
+  const odrzucone = S.odrzucone?.length ? ` Serwer odrzucił wpisy z błędną wartością (${S.odrzucone.length}), popraw je, a pójdą ponownie.` : '';
   const kiedy = S.ostatnio ? new Date(S.ostatnio).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'jeszcze nie';
   const stan = { ok: 'Połączono.', offline: 'Brak połączenia, spróbuję, gdy wróci sieć.', token: 'Serwer odrzucił token. Sprawdź go.' }[S.stan] || (S.stan ? `Serwer zwrócił błąd (${S.stan.replace('blad ', '')}).` : '');
-  return `${stan} Ostatnia synchronizacja: ${kiedy}.${czekaja}`.trim();
+  return `${stan} Ostatnia synchronizacja: ${kiedy}.${czekaja}${odrzucone}`.trim();
 }
 
 function pokazStanSync() {

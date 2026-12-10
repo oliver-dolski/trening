@@ -117,7 +117,11 @@ await ctx2.route(`${API}/**`, async (route) => {
   if (r.headers()['authorization'] !== `Bearer ${TOKEN}`) return route.fulfill({ status: 401, headers: cors, json: { blad: 'brak autoryzacji' } });
   if (r.method() === 'POST') {
     let n = 0;
-    for (const w of JSON.parse(r.postData()).wpisy) {
+    const wpisy = JSON.parse(r.postData()).wpisy;
+    // jak worker: jeden zły wpis odrzuca całą paczkę
+    const zly = wpisy.findIndex((w) => (w.cwiczenia || []).some((c) => c.serie.some((x) => x.powt > 1000 || x.kg > 1000)));
+    if (zly >= 0) return route.fulfill({ status: 400, headers: cors, json: { blad: `wpis ${zly}: zla seria` } });
+    for (const w of wpisy) {
       const stary = serwer.wpisy[w.id];
       if (stary && stary.zmieniono >= w.zmieniono) continue;
       serwer.wpisy[w.id] = { ...w, odebrano: ++serwer.zegar };
@@ -211,6 +215,19 @@ ok(posty().length === przed && (await kolejka()) === 1, 'offline: waga czeka w k
 await ctx2.setOffline(false);
 await t.waitForFunction(() => !JSON.parse(localStorage.getItem('trening-sync')).kolejka.length, null, { timeout: 5000 });
 ok(Object.values(serwer.wpisy).some((w) => w.typ === 'waga' && w.kg === 64.8 && w.data === '2026-12-14'), 'po powrocie sieci waga wysłana');
+
+// literówka w serii (powt 10000) nie blokuje synchronizacji: zły wpis na bok, reszta idzie, Donna przychodzi
+serwer.wpisy['d0nna-2'] = { id: 'd0nna-2', typ: 'posilek', data: '2026-12-14', zmieniono: Date.now(), nazwa: 'Twaróg', kcal: 200, bialko: 30, zrodlo: 'donna', odebrano: ++serwer.zegar };
+await t.evaluate(() => {
+  dzien('2026-12-09').silownia = { 'Przysiad ze sztangą': [{ kg: '60', powt: '10000' }] };
+  zmianaTreningu('2026-12-09');
+  D.waga['2026-12-10'] = 64.5; zmianaWagi('2026-12-10');
+  zapisz();
+  return synchronizuj();
+});
+const stanZly = await t.evaluate(() => JSON.parse(localStorage.getItem('trening-sync')));
+ok(stanZly.odrzucone.length === 1 && stanZly.kolejka.length === 0 && stanZly.stan === 'ok', `zły wpis odłożony, kolejka pusta (${stanZly.stan})`);
+ok(Object.values(serwer.wpisy).some((w) => w.typ === 'waga' && w.kg === 64.5) && await t.evaluate(() => D.dni['2026-12-14'].jedzenie.some((j) => j.nazwa === 'Twaróg')), 'mimo złego wpisu waga wysłana, posiłek od Donny pobrany');
 
 // zły token: czytelny stan, bez wywracania aplikacji
 await t.evaluate(() => localStorage.setItem('trening-token', 'zly'));
