@@ -11,4 +11,4 @@ ALLOWED_ORIGIN = "https://oliver-dolski.github.io"
 # Samo id nie jest sekretem, ale bez tokenu nic nie daje.
 [[kv_namespaces]]
 binding = "DANE"
-id = "UZUPELNIJ_ID_KV"
+id = "6fda2d5123324debbf3cd39db0c7f390"
