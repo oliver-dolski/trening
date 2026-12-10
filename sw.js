@@ -1,7 +1,7 @@
 // Offline: pliki aplikacji z pamięci podręcznej, zapytania do bazy produktów zawsze z sieci.
 // Zmiana WERSJA wymusza pobranie nowych plików po aktualizacji.
-const WERSJA = 'trening-3';
-const PLIKI = ['./', 'index.html', 'style.css', 'plan.js', 'app.js', 'manifest.webmanifest', 'ikona-180.png', 'ikona-512.png'];
+const WERSJA = 'trening-4';
+const PLIKI = ['./', 'index.html', 'style.css', 'plan.js', 'progresja.js', 'app.js', 'manifest.webmanifest', 'ikona-180.png', 'ikona-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(WERSJA).then((c) => c.addAll(PLIKI)).then(() => self.skipWaiting()));

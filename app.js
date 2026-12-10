@@ -57,7 +57,7 @@ function coDzis(iso) {
   const lzej = TYDZIEN_LZEJSZY(tydzienPlanu(iso));
   if (PLAN_SILOWY[typ]) {
     const p = PLAN_SILOWY[typ];
-    const cwiczenia = lzej ? p.cwiczenia.map((c) => ({ ...c, serie: Math.max(2, c.serie - 1) })) : p.cwiczenia;
+    const cwiczenia = lzej ? p.cwiczenia.map((c) => ({ ...c, serie: Math.max(2, c.serie - 1), serieBazowe: c.serie })) : p.cwiczenia;
     return { rodzaj: 'silownia', klucz: typ, lzej, ...p, cwiczenia };
   }
   if (typ.startsWith('bieg')) {
@@ -68,24 +68,21 @@ function coDzis(iso) {
   return { rodzaj: 'wolne', nazwa: 'Wolne', opis: 'Regeneracja. Spacer albo rozciąganie, jeśli masz ochotę.' };
 }
 
-// ostatni zapis danego ćwiczenia przed podaną datą
-function poprzednio(nazwa, przed) {
-  const daty = Object.keys(D.dni).filter((d) => d < przed).sort().reverse();
-  for (const d of daty) {
+// sesje danego ćwiczenia przed podaną datą, od najnowszej; lżejszy tydzień oznaczony, bo progresja go pomija
+function historia(nazwa, przed, ile = 4) {
+  const wynik = [];
+  for (const d of Object.keys(D.dni).filter((d) => d < przed).sort().reverse()) {
     const s = D.dni[d].silownia?.[nazwa];
-    if (s?.some((x) => x.kg !== '' || x.powt !== '')) return { data: d, serie: s };
+    if (s?.some((x) => x && x.powt !== '' && x.powt != null)) wynik.push({ data: d, serie: s, lzej: TYDZIEN_LZEJSZY(tydzienPlanu(d)) });
+    if (wynik.length >= ile) break;
   }
-  return null;
+  return wynik;
 }
 
-// podwójna progresja: wszystkie serie na górze zakresu -> dołóż krok
-function sugestia(cw, przed) {
-  const p = poprzednio(cw.nazwa, przed);
-  if (!p) return { kg: '', tekst: 'Pierwszy raz: dobierz ciężar na 2 powtórzenia zapasu.' };
-  const kg = Math.max(...p.serie.map((s) => Number(s.kg) || 0));
-  const wszystkieGora = p.serie.length >= cw.serie && p.serie.every((s) => Number(s.powt) >= cw.powt[1]);
-  if (wszystkieGora && cw.krok) return { kg: kg + cw.krok, tekst: `Ostatnio ${kg} kg na górze zakresu: dziś ${kg + cw.krok} kg.` };
-  return { kg: kg || '', tekst: `Ostatnio ${kg} kg (${p.serie.map((s) => s.powt || '-').join(', ')}): dobij powtórzenia.` };
+// podwójna progresja (progresja.js); serie z planu bez skrócenia na lżejszy tydzień, bo z nimi porównujemy historię
+function sugestia(cw, przed, lzej) {
+  const p = progresja({ ...cw, serie: cw.serieBazowe ?? cw.serie }, historia(cw.nazwa, przed), lzej);
+  return { kg: p.kg ?? '', powt: p.powt, tekst: p.kg == null ? p.tekst : `Dziś: ${pl(p.kg)} kg x ${p.powt}. ${p.tekst}` };
 }
 
 // ---------- kalorie ----------
@@ -157,15 +154,15 @@ function dzis() {
   if (plan.rodzaj === 'silownia') {
     html += `<p class="wskazowka">${plan.lzej ? 'Tydzień lżejszy: seria mniej, ciężar jak ostatnio. ' : ''}Rozgrzewka 5 min na rowerku, potem 1-2 lekkie serie pierwszego ćwiczenia. Ostatnia seria z 1-2 powtórzeniami zapasu.</p>`;
     plan.cwiczenia.forEach((cw, i) => {
-      const sug = sugestia(cw, iso);
+      const sug = sugestia(cw, iso, plan.lzej);
       const zapis = d.silownia[cw.nazwa] || [];
       html += `<div class="cwiczenie"><div class="cw-naglowek"><strong>${esc(cw.nazwa)}</strong>
-        <span>${cw.serie} x ${cw.powt[0]}-${cw.powt[1]}</span></div><p class="wskazowka">${esc(sug.tekst)}</p><div class="serie">`;
+        <span>${cw.serie} x ${cw.powt[0]}-${cw.powt[1]}</span></div><p class="wskazowka progresja">${esc(sug.tekst)}</p><div class="serie">`;
       for (let n = 0; n < cw.serie; n++) {
         const z = zapis[n] || {};
         html += `<div class="seria"><span>${n + 1}</span>
           <input inputmode="decimal" placeholder="${sug.kg === '' ? 'kg' : sug.kg}" value="${esc(z.kg ?? '')}" data-cw="${i}" data-n="${n}" data-pole="kg"><small>kg</small>
-          <input inputmode="numeric" placeholder="${cw.powt[1]}" value="${esc(z.powt ?? '')}" data-cw="${i}" data-n="${n}" data-pole="powt"><small>powt.</small>
+          <input inputmode="numeric" placeholder="${sug.powt ?? cw.powt[1]}" value="${esc(z.powt ?? '')}" data-cw="${i}" data-n="${n}" data-pole="powt"><small>powt.</small>
           <button class="minutnik" data-przerwa="${cw.przerwa}">${Math.round(cw.przerwa / 60 * 10) / 10}′</button></div>`;
       }
       html += `</div></div>`;
@@ -256,7 +253,7 @@ function widokPlan() {
     html += `<details${i === t ? ' open' : ''}><summary${i === t ? ' class="biezacy"' : ''}>Tydzień ${i + 1}: ${w.wt.km + w.czw.km} km</summary>
       <p><strong>Wt:</strong> ${esc(w.wt.opis)}</p><p><strong>Czw:</strong> ${esc(w.czw.opis)}</p></details>`;
   });
-  html += `</section><section class="karta"><h2>Zasada progresji</h2><p>Gdy we wszystkich seriach zrobisz górny zakres powtórzeń, następnym razem dołóż ciężar. Aplikacja podpowiada to przy każdym ćwiczeniu. Co 4. tydzień lżejszy: seria mniej, żeby ciało nadrobiło regenerację.</p></section>`;
+  html += `</section><section class="karta"><h2>Zasada progresji</h2><p>Gdy we wszystkich seriach zrobisz górny zakres powtórzeń, następnym razem dołóż ciężar: 2,5 kg w nogach, 1,25-2,5 kg w górze. W zakresie: ten sam ciężar, o powtórzenie więcej. Spadek: powtórz ciężar, dwa spadki z rzędu: 10% mniej. Aplikacja liczy to przy każdym ćwiczeniu z poprzednich treningów. Co 4. tydzień lżejszy: seria mniej, żeby ciało nadrobiło regenerację.</p></section>`;
   ekran.innerHTML = html;
 }
 

@@ -1,37 +1,39 @@
 // Plan pod masę: full body pon/śr/pt, bieżnia wt/czw, weekend wolny. Każda sesja mieści się w godzinie (7:00-8:00).
 // Zakres powtórzeń [od, do] napędza podwójną progresję: gdy wszystkie serie dojdą do "do", więcej kg.
 // Każde ćwiczenie ma inne obciążenie w tygodniu: A ciężej (6-8), B średnio (8-12), C lżej i więcej powtórzeń (10-15).
+// typ steruje skokiem ciężaru w progresja.js: 'dol' wielostawowe nóg +2,5 kg, 'gora' reszta z ciężarem
+// (+1,25 poniżej 20 kg, inaczej +2,5; izolacje nóg też tu, bo małe mięśnie), 'bez' ciężar ciała, tylko powtórzenia.
 
 const PLAN_SILOWY = {
   A: {
     nazwa: 'Full body A (ciężko)',
     cwiczenia: [
-      { nazwa: 'Przysiad ze sztangą', serie: 4, powt: [6, 8], krok: 5, przerwa: 150 },
-      { nazwa: 'Wyciskanie sztangi leżąc', serie: 4, powt: [6, 8], krok: 2.5, przerwa: 150 },
-      { nazwa: 'Wiosłowanie sztangą w opadzie', serie: 3, powt: [6, 8], krok: 2.5, przerwa: 120 },
-      { nazwa: 'Uginanie nóg leżąc', serie: 3, powt: [10, 12], krok: 2.5, przerwa: 75 },
-      { nazwa: 'Unoszenie hantli bokiem', serie: 3, powt: [12, 15], krok: 1, przerwa: 60 },
+      { nazwa: 'Przysiad ze sztangą', typ: 'dol', serie: 4, powt: [6, 8], przerwa: 150 },
+      { nazwa: 'Wyciskanie sztangi leżąc', typ: 'gora', serie: 4, powt: [6, 8], przerwa: 150 },
+      { nazwa: 'Wiosłowanie sztangą w opadzie', typ: 'gora', serie: 3, powt: [6, 8], przerwa: 120 },
+      { nazwa: 'Uginanie nóg leżąc', typ: 'gora', serie: 3, powt: [10, 12], przerwa: 75 },
+      { nazwa: 'Unoszenie hantli bokiem', typ: 'gora', serie: 3, powt: [12, 15], przerwa: 60 },
     ],
   },
   B: {
     nazwa: 'Full body B (średnio)',
     cwiczenia: [
-      { nazwa: 'Rumuński martwy ciąg', serie: 3, powt: [8, 10], krok: 5, przerwa: 120 },
-      { nazwa: 'Wyciskanie hantli na ławce skośnej', serie: 3, powt: [8, 12], krok: 2, przerwa: 90 },
-      { nazwa: 'Podciąganie na drążku', serie: 4, powt: [6, 10], krok: 2.5, przerwa: 120 },
-      { nazwa: 'Wykroki bułgarskie (na nogę)', serie: 3, powt: [8, 12], krok: 2, przerwa: 90 },
-      { nazwa: 'Uginanie ramion z hantlami', serie: 3, powt: [10, 12], krok: 1, przerwa: 60 },
+      { nazwa: 'Rumuński martwy ciąg', typ: 'dol', serie: 3, powt: [8, 10], przerwa: 120 },
+      { nazwa: 'Wyciskanie hantli na ławce skośnej', typ: 'gora', serie: 3, powt: [8, 12], przerwa: 90 },
+      { nazwa: 'Podciąganie na drążku', typ: 'gora', serie: 4, powt: [6, 10], przerwa: 120 },
+      { nazwa: 'Wykroki bułgarskie (na nogę)', typ: 'dol', serie: 3, powt: [8, 12], przerwa: 90 },
+      { nazwa: 'Uginanie ramion z hantlami', typ: 'gora', serie: 3, powt: [10, 12], przerwa: 60 },
     ],
   },
   C: {
     nazwa: 'Full body C (lżej, więcej powtórzeń)',
     cwiczenia: [
-      { nazwa: 'Wypychanie nóg na suwnicy', serie: 3, powt: [10, 15], krok: 10, przerwa: 90 },
-      { nazwa: 'Wyciskanie hantli nad głowę siedząc', serie: 3, powt: [8, 12], krok: 2, przerwa: 90 },
-      { nazwa: 'Ściąganie drążka wyciągu do klatki', serie: 3, powt: [10, 12], krok: 2.5, przerwa: 75 },
-      { nazwa: 'Pompki na poręczach', serie: 3, powt: [8, 12], krok: 2.5, przerwa: 90 },
-      { nazwa: 'Prostowanie ramion na wyciągu', serie: 2, powt: [12, 15], krok: 2.5, przerwa: 60 },
-      { nazwa: 'Wznosy nóg w zwisie', serie: 2, powt: [10, 15], krok: 0, przerwa: 60 },
+      { nazwa: 'Wypychanie nóg na suwnicy', typ: 'dol', serie: 3, powt: [10, 15], przerwa: 90 },
+      { nazwa: 'Wyciskanie hantli nad głowę siedząc', typ: 'gora', serie: 3, powt: [8, 12], przerwa: 90 },
+      { nazwa: 'Ściąganie drążka wyciągu do klatki', typ: 'gora', serie: 3, powt: [10, 12], przerwa: 75 },
+      { nazwa: 'Pompki na poręczach', typ: 'gora', serie: 3, powt: [8, 12], przerwa: 90 },
+      { nazwa: 'Prostowanie ramion na wyciągu', typ: 'gora', serie: 2, powt: [12, 15], przerwa: 60 },
+      { nazwa: 'Wznosy nóg w zwisie', typ: 'bez', serie: 2, powt: [10, 15], przerwa: 60 },
     ],
   },
 };
