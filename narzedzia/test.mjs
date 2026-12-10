@@ -229,6 +229,21 @@ const stanZly = await t.evaluate(() => JSON.parse(localStorage.getItem('trening-
 ok(stanZly.odrzucone.length === 1 && stanZly.kolejka.length === 0 && stanZly.stan === 'ok', `zły wpis odłożony, kolejka pusta (${stanZly.stan})`);
 ok(Object.values(serwer.wpisy).some((w) => w.typ === 'waga' && w.kg === 64.5) && await t.evaluate(() => D.dni['2026-12-14'].jedzenie.some((j) => j.nazwa === 'Twaróg')), 'mimo złego wpisu waga wysłana, posiłek od Donny pobrany');
 
+// Donna dopisuje trening na dzień, w którym telefon ma już swój: scalenie, nic nie znika
+await t.evaluate(() => {
+  dzien('2026-12-11').silownia = { 'Wiosłowanie': [{ kg: '40', powt: '10' }] };
+  zmianaTreningu('2026-12-11');
+  zapisz();
+});
+serwer.wpisy['d0nna-tr'] = { id: 'd0nna-tr', typ: 'trening', data: '2026-12-11', zmieniono: Date.now() + 5000, cwiczenia: [{ nazwa: 'Pompki', serie: [{ kg: 0, powt: 20 }] }], odebrano: ++serwer.zegar };
+const staryTr = await t.evaluate(() => D.dni['2026-12-11'].trId);
+await t.evaluate(() => synchronizuj());
+await t.waitForFunction(() => !JSON.parse(localStorage.getItem('trening-sync')).kolejka.length, null, { timeout: 6000 });
+const lokTr = await t.evaluate(() => D.dni['2026-12-11'].silownia);
+const scalony = serwer.wpisy['d0nna-tr'];
+ok(lokTr['Wiosłowanie']?.length === 1 && lokTr['Pompki']?.length === 1, 'trening od Donny scalony z lokalnym na telefonie');
+ok(scalony.cwiczenia.length === 2 && serwer.wpisy[staryTr]?.usuniety === true, 'na serwerze jeden scalony trening, stary oznaczony jako usunięty');
+
 // zły token: czytelny stan, bez wywracania aplikacji
 await t.evaluate(() => localStorage.setItem('trening-token', 'zly'));
 await t.evaluate(() => synchronizuj());

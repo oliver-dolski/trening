@@ -4,7 +4,7 @@
 //
 // Mapowanie dziennika na wpisy API:
 //   D.dni[data].jedzenie[i]  -> posilek, id na pozycji (b/t/w to bialko/tluszcz/wegle), usunięcie = usuniety:true
-//   D.dni[data].silownia+bieg -> jeden trening na dzień, id i znacznik w D.dni[data].trId/trZmieniono
+//   D.dni[data].silownia+bieg -> jeden trening na dzień, id i znacznik w D.dni[data].trId/trZmieniono; inny trening z serwera na ten dzień jest scalany, stare id idzie jako usuniety (trStare)
 //   D.waga[data]              -> waga, id i znacznik w D.wagaMeta[data] (D.waga zostaje liczbą, jak było)
 
 const KLUCZ_SERWER = 'trening-serwer';
@@ -75,6 +75,8 @@ function wpisyLokalne() {
       if (d.bieg && (num(d.bieg.km) != null || num(d.bieg.min) != null)) t.bieg = { km: num(d.bieg.km) ?? 0, min: num(d.bieg.min) ?? 0 };
       w[d.trId] = t;
     }
+    // treningi scalone w inny (scalTrening): na serwerze mają zniknąć, nie wisieć jako drugi trening dnia
+    for (const id of d.trStare || []) w[id] = { id, typ: 'trening', data, zmieniono: d.trZmieniono || Date.now(), usuniety: true };
   }
   for (const [data, m] of Object.entries(D.wagaMeta || {})) {
     const baza = { id: m.id, typ: 'waga', data, zmieniono: m.zmieniono || 0 };
@@ -143,11 +145,14 @@ function zastosuj(w) {
     dzien(w.data).jedzenie.push(j);
   } else if (w.typ === 'trening') {
     const d = dzien(w.data);
+    if ((d.trStare || []).includes(w.id)) return false;
+    const zSerwera = {};
+    if (!w.usuniety) for (const c of w.cwiczenia || []) zSerwera[c.nazwa] = (c.serie || []).map((s) => ({ kg: String(s.kg ?? ''), powt: String(s.powt ?? '') }));
+    const biegSerwer = !w.usuniety && w.bieg ? { km: String(w.bieg.km ?? ''), min: String(w.bieg.min ?? '') } : null;
+    if (d.trId && d.trId !== w.id && maTrening(d)) return scalTrening(d, w, zSerwera, biegSerwer);
     if ((d.trZmieniono || 0) >= w.zmieniono) return false;
-    d.silownia = {};
-    if (!w.usuniety) for (const c of w.cwiczenia || []) d.silownia[c.nazwa] = (c.serie || []).map((s) => ({ kg: String(s.kg ?? ''), powt: String(s.powt ?? '') }));
-    d.bieg = !w.usuniety && w.bieg ? { km: String(w.bieg.km ?? ''), min: String(w.bieg.min ?? '') } : null;
-    if (d.trId && d.trId !== w.id) S.kolejka = S.kolejka.filter((id) => id !== d.trId);
+    d.silownia = zSerwera;
+    d.bieg = biegSerwer;
     d.trId = w.id;
     d.trZmieniono = w.zmieniono;
   } else if (w.typ === 'waga') {
@@ -161,6 +166,24 @@ function zastosuj(w) {
   } else return false;
   // serwer ma nowszą wersję, więc lokalna z kolejki już nic nie wnosi
   S.kolejka = S.kolejka.filter((id) => id !== w.id);
+  return true;
+}
+
+// Telefon trzyma jeden trening na dzień. Gdy z serwera przychodzi inny trening na ten sam dzień
+// (np. Donna dopisała go z CLI), nie podmieniamy lokalnego, tylko scalamy ćwiczenia pod id z serwera:
+// przy tym samym ćwiczeniu wygrywa nowsza strona. Stare lokalne id idzie na serwer jako usunięte,
+// żeby nie zostały tam dwa treningi, a scalony wynik wraca na serwer jako nowsza wersja.
+function scalTrening(d, w, zSerwera, biegSerwer) {
+  const lokalnyNowszy = (d.trZmieniono || 0) > w.zmieniono;
+  const [stare, nowe] = lokalnyNowszy ? [zSerwera, d.silownia || {}] : [d.silownia || {}, zSerwera];
+  d.silownia = { ...stare, ...nowe };
+  d.bieg = (lokalnyNowszy ? d.bieg || biegSerwer : biegSerwer || d.bieg) || null;
+  d.trStare = [...new Set([...(d.trStare || []), d.trId])];
+  S.kolejka = S.kolejka.filter((id) => id !== d.trId);
+  doKolejki(d.trId);
+  d.trId = w.id;
+  d.trZmieniono = Math.max(Date.now(), w.zmieniono + 1);
+  doKolejki(w.id);
   return true;
 }
 
