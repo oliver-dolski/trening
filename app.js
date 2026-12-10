@@ -575,7 +575,13 @@ function profil() {
     ${D.profil ? `<section class="karta"><h2>Cele na dziś</h2>${(() => { const c = cele(dzisISO()); return `<p>${c.kcal} kcal · białko ${c.b} g · węgle ${c.w} g · tłuszcz ${c.t} g</p>`; })()}
       <p class="wskazowka">Zapotrzebowanie ze wzoru Mifflina-St Jeora, plus 300 kcal na masę i dodatek w dni biegowe${p.korekta ? `, korekta z trendu ${p.korekta > 0 ? '+' : ''}${p.korekta} kcal` : ''}. Białko 2 g na kg. Zakładka Postęp podpowie korektę, gdy waga rośnie za wolno albo za szybko.</p></section>
     <section class="karta"><h2>Kopia danych</h2><p class="wskazowka">Dane są tylko na tym telefonie. Usunięcie aplikacji z ekranu głównego może je skasować.</p>
-      <div class="przyciski"><button id="eksport">Eksportuj</button><button id="import">Importuj</button></div></section>` : ''}`;
+      <div class="przyciski"><button id="eksport">Eksportuj</button><button id="import">Importuj</button></div></section>
+    <section class="karta"><h2>Synchronizacja z Donną</h2>
+      <p class="wskazowka">Adres serwera i token wpisujesz raz. Zostają tylko w tym telefonie.</p>
+      <label>Adres serwera<input id="s-serwer" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://...workers.dev" value="${esc(ustawienia().serwer)}"></label>
+      <label>Token<input id="s-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(ustawienia().token)}"></label>
+      <button class="glowny" id="s-zapisz">Zapisz i sprawdź połączenie</button>
+      <p class="wskazowka" id="s-stan">${esc(opisStanuSync())}</p></section>` : ''}`;
   $('#p-zapisz').onclick = () => {
     const n = (id) => Number($(id).value.replace(',', '.'));
     const nowy = { waga: n('#p-waga'), wzrost: n('#p-wzrost'), wiek: n('#p-wiek'), plec: $('#p-plec').value, start: $('#p-start').value, cel: n('#p-cel') || CEL_WAGI, korekta: p.korekta || 0, korektaData: p.korektaData, plan2: true };
@@ -588,6 +594,18 @@ function profil() {
     zapisz();
     pokaz('dzis');
   };
+  $('#s-zapisz')?.addEventListener('click', async () => {
+    const serwer = $('#s-serwer').value.trim().replace(/\/+$/, '');
+    const token = $('#s-token').value.trim();
+    if (serwer && !/^https:\/\//.test(serwer)) return alert('Adres serwera musi zaczynać się od https://');
+    const nowe = serwer !== ustawienia().serwer || token !== ustawienia().token;
+    for (const [k, v] of [[KLUCZ_SERWER, serwer], [KLUCZ_TOKEN, token]]) v ? localStorage.setItem(k, v) : localStorage.removeItem(k);
+    if (!serwer || !token) { pokazStanSync(); return; }
+    // nowy serwer albo token: wyślij całą historię i pobierz wszystko od zera
+    if (nowe) { S.znacznik = 0; wszystkoDoKolejki(); }
+    $('#s-stan').textContent = 'Łączę...';
+    await synchronizuj();
+  });
   $('#eksport')?.addEventListener('click', async () => {
     const plik = new File([JSON.stringify(D)], `trening-${dzisISO()}.json`, { type: 'application/json' });
     if (navigator.canShare?.({ files: [plik] })) await navigator.share({ files: [plik] });
