@@ -95,8 +95,11 @@ async function wczytajJson(env, klucz, domyslnie) {
   return (await env.DANE.get(klucz, 'json')) || domyslnie;
 }
 
+// KV jest spójne ostatecznie (do ~60 s między lokalizacjami), więc "teraz" cofamy o margines:
+// następna synchronizacja dostanie część wpisów drugi raz, ale żaden nie przepadnie.
+// Duplikat jest nieszkodliwy, bo klient robi upsert po id.
 async function pobierz(env, od) {
-  const teraz = Date.now();
+  const teraz = Date.now() - Number(env.MARGINES_MS ?? 60000);
   const indeks = await wczytajJson(env, 'indeks', {});
   const wpisy = [];
   for (const [miesiac, ostatni] of Object.entries(indeks)) {
