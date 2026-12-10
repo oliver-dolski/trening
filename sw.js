@@ -1,6 +1,6 @@
 // Offline: pliki aplikacji z pamięci podręcznej, zapytania do bazy produktów zawsze z sieci.
 // Zmiana WERSJA wymusza pobranie nowych plików po aktualizacji.
-const WERSJA = 'trening-2';
+const WERSJA = 'trening-3';
 const PLIKI = ['./', 'index.html', 'style.css', 'plan.js', 'app.js', 'manifest.webmanifest', 'ikona-180.png', 'ikona-512.png'];
 
 self.addEventListener('install', (e) => {

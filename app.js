@@ -63,7 +63,7 @@ function coDzis(iso) {
   if (typ.startsWith('bieg')) {
     const t = PLAN_BIEGOWY[tydzienPlanu(iso)];
     const b = typ === 'bieg-wt' ? t.wt : t.czw;
-    return { rodzaj: 'bieg', nazwa: typ === 'bieg-wt' ? 'Bieg: jakość' : 'Bieg: najdłuższy w tygodniu', ...b };
+    return { rodzaj: 'bieg', nazwa: typ === 'bieg-wt' ? 'Bieżnia: interwały pod piłkę' : 'Bieżnia: wytrzymałość tlenowa', ...b };
   }
   return { rodzaj: 'wolne', nazwa: 'Wolne', opis: 'Regeneracja. Spacer albo rozciąganie, jeśli masz ochotę.' };
 }
@@ -251,7 +251,7 @@ function widokPlan() {
     p.cwiczenia.forEach((c) => (html += `<li><span>${esc(c.nazwa)}</span><span>${c.serie} x ${c.powt[0]}-${c.powt[1]}</span></li>`));
     html += `</ul></section>`;
   }
-  html += `<section class="karta"><h2>Bieżnia, 12 tygodni</h2><p class="wskazowka">Krótko, bo przy masie bieg ma budować kondycję, nie spalać nadwyżki. Tempo rozmowy: mówisz pełnymi zdaniami. Tempo progowe: kilka słów naraz.</p>`;
+  html += `<section class="karta"><h2>Bieżnia, 12 tygodni</h2><p class="wskazowka">Wytrzymałość tlenowa pod piłkę w weekendy: interwały oddają zrywy z meczu, spokojne biegi budują bazę. Krótko, żeby nie spalać nadwyżki. Tempo rozmowy: mówisz pełnymi zdaniami. Tempo progowe: kilka słów naraz.</p>`;
   PLAN_BIEGOWY.forEach((w, i) => {
     html += `<details${i === t ? ' open' : ''}><summary${i === t ? ' class="biezacy"' : ''}>Tydzień ${i + 1}: ${w.wt.km + w.czw.km} km</summary>
       <p><strong>Wt:</strong> ${esc(w.wt.opis)}</p><p><strong>Czw:</strong> ${esc(w.czw.opis)}</p></details>`;

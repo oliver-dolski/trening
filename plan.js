@@ -42,7 +42,8 @@ const TYDZIEN = { 1: 'A', 2: 'bieg-wt', 3: 'B', 4: 'bieg-czw', 5: 'C', 6: 'wolne
 // Co 4. tydzień lżejszy: o jedną serię mniej w każdym ćwiczeniu, ten sam ciężar, krótszy bieg.
 const TYDZIEN_LZEJSZY = (t) => t % 4 === 3;
 
-// Bieżnia, 12 tygodni. Cel to kondycja i serce, nie dystans: przy masie długie biegi zjadają nadwyżkę.
+// Bieżnia, 12 tygodni: wytrzymałość tlenowa pod piłkę w weekendy. Interwały oddają zrywy z meczu,
+// spokojne biegi budują bazę. Nie dystans: przy masie długie biegi zjadają nadwyżkę.
 // Najdłużej 40 minut, żeby z rozgrzewką i prysznicem zdążyć na 8:00. Nachylenie 1% oddaje bieg na zewnątrz.
 // km to orientacyjny dystans do kalorii; wpisz faktyczny z bieżni.
 const PLAN_BIEGOWY = [
