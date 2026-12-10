@@ -108,3 +108,11 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 label.duze input { font-size: 28px; text-align: center; }
 video { width: 100%; border-radius: 12px; background: #000; max-height: 260px; object-fit: cover; }
 .wykres { width: 100%; height: 120px; color: var(--akcent); margin: 8px 0; }
+.wykres { height: auto; }
+.w-pas { fill: var(--akcent); opacity: .15; }
+.w-cel { stroke: var(--przygaszony); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.w-osl { stroke: var(--linia); stroke-width: 1; }
+.w-os { fill: var(--przygaszony); font-size: 11px; }
+.w-opis { fill: var(--tekst); font-size: 12px; }
+.w-linia { fill: none; stroke: var(--akcent); stroke-width: 2; }
+.w-pkt { fill: var(--akcent); stroke: var(--karta); stroke-width: 2; }

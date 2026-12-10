@@ -15,6 +15,13 @@ function wczytaj() {
   }
 }
 let D = Object.assign({ profil: null, dni: {}, waga: {}, produkty: [], ostatnie: [] }, wczytaj());
+// Nowy plan od START_PLANU: starszy profil dostaje nową datę startu i cel wagi, raz.
+if (D.profil && !D.profil.plan2) {
+  if (!D.profil.start || D.profil.start < START_PLANU) D.profil.start = START_PLANU;
+  D.profil.cel ??= CEL_WAGI;
+  D.profil.plan2 = true;
+  localStorage.setItem(KLUCZ, JSON.stringify(D));
+}
 function zapisz() {
   localStorage.setItem(KLUCZ, JSON.stringify(D));
 }
@@ -47,7 +54,12 @@ function tydzienPlanu(iso) {
 
 function coDzis(iso) {
   const typ = TYDZIEN[new Date(iso).getDay()];
-  if (PLAN_SILOWY[typ]) return { rodzaj: 'silownia', klucz: typ, ...PLAN_SILOWY[typ] };
+  const lzej = TYDZIEN_LZEJSZY(tydzienPlanu(iso));
+  if (PLAN_SILOWY[typ]) {
+    const p = PLAN_SILOWY[typ];
+    const cwiczenia = lzej ? p.cwiczenia.map((c) => ({ ...c, serie: Math.max(2, c.serie - 1) })) : p.cwiczenia;
+    return { rodzaj: 'silownia', klucz: typ, lzej, ...p, cwiczenia };
+  }
   if (typ.startsWith('bieg')) {
     const t = PLAN_BIEGOWY[tydzienPlanu(iso)];
     const b = typ === 'bieg-wt' ? t.wt : t.czw;
@@ -82,12 +94,13 @@ function cele(iso) {
   const p = D.profil;
   if (!p) return null;
   const waga = ostatniaWaga() ?? p.waga;
-  // Mifflin-St Jeor, współczynnik 1.5 dla 5 treningów w tygodniu, +300 kcal na masę
+  // Mifflin-St Jeor, współczynnik 1.5 dla 5 treningów w tygodniu, +300 kcal na masę,
+  // korekta z trendu wagi (przycisk w Postępie), żeby tyć 0,25-0,5 kg na tydzień
   const bmr = 10 * waga + 6.25 * p.wzrost - 5 * p.wiek + (p.plec === 'k' ? -161 : 5);
-  let kcal = bmr * 1.5 + 300;
+  let kcal = bmr * 1.5 + 300 + (p.korekta || 0);
   const plan = coDzis(iso);
   if (plan.rodzaj === 'bieg') kcal += 0.5 * waga * plan.km; // połowa kosztu biegu, druga połowa siedzi już we współczynniku
-  const bialko = 1.8 * waga;
+  const bialko = 2 * waga;
   const tluszcz = Math.max(waga, (0.25 * kcal) / 9); // co najmniej 25% kalorii z tłuszczu
   const wegle = (kcal - bialko * 4 - tluszcz * 9) / 4;
   return { kcal: zaokr(kcal), b: zaokr(bialko), t: zaokr(tluszcz), w: zaokr(wegle) };
@@ -135,9 +148,14 @@ function dzis() {
   const s = suma(d.jedzenie);
   const nazwaDnia = new Date(iso).toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
 
-  let html = `<h1>${esc(nazwaDnia)}</h1><p class="podtytul">Tydzień ${tydzienPlanu(iso) + 1} z ${PLAN_BIEGOWY.length}</p>`;
+  const przedStartem = D.profil?.start && iso < D.profil.start;
+  const podtytul = przedStartem
+    ? `Plan startuje ${new Date(D.profil.start).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' })}`
+    : `Tydzień ${tydzienPlanu(iso) + 1} z ${PLAN_BIEGOWY.length}${TYDZIEN_LZEJSZY(tydzienPlanu(iso)) ? ', lżejszy' : ''}`;
+  let html = `<h1>${esc(nazwaDnia)}</h1><p class="podtytul">${podtytul}</p>`;
   html += `<section class="karta"><h2>${esc(plan.nazwa)}</h2>`;
   if (plan.rodzaj === 'silownia') {
+    html += `<p class="wskazowka">${plan.lzej ? 'Tydzień lżejszy: seria mniej, ciężar jak ostatnio. ' : ''}Rozgrzewka 5 min na rowerku, potem 1-2 lekkie serie pierwszego ćwiczenia. Ostatnia seria z 1-2 powtórzeniami zapasu.</p>`;
     plan.cwiczenia.forEach((cw, i) => {
       const sug = sugestia(cw, iso);
       const zapis = d.silownia[cw.nazwa] || [];
@@ -226,19 +244,19 @@ function minutnik(sekundy) {
 function widokPlan() {
   const iso = dzisISO();
   const t = tydzienPlanu(iso);
-  let html = `<h1>Plan</h1><p class="podtytul">Pon, śr, pt: full body. Wt, czw: bieg. Weekend wolny.</p>`;
+  let html = `<h1>Plan</h1><p class="podtytul">Pon, śr, pt: full body. Wt, czw: bieżnia. Weekend wolny. Każda sesja do godziny.</p>`;
   for (const k of ['A', 'B', 'C']) {
     const p = PLAN_SILOWY[k];
     html += `<section class="karta"><h2>${p.nazwa} <small>${{ A: 'poniedziałek', B: 'środa', C: 'piątek' }[k]}</small></h2><ul class="lista">`;
     p.cwiczenia.forEach((c) => (html += `<li><span>${esc(c.nazwa)}</span><span>${c.serie} x ${c.powt[0]}-${c.powt[1]}</span></li>`));
     html += `</ul></section>`;
   }
-  html += `<section class="karta"><h2>Bieganie, 12 tygodni</h2><p class="wskazowka">Tempo rozmowy: mówisz pełnymi zdaniami. Tempo progowe: kilka słów naraz.</p>`;
+  html += `<section class="karta"><h2>Bieżnia, 12 tygodni</h2><p class="wskazowka">Krótko, bo przy masie bieg ma budować kondycję, nie spalać nadwyżki. Tempo rozmowy: mówisz pełnymi zdaniami. Tempo progowe: kilka słów naraz.</p>`;
   PLAN_BIEGOWY.forEach((w, i) => {
     html += `<details${i === t ? ' open' : ''}><summary${i === t ? ' class="biezacy"' : ''}>Tydzień ${i + 1}: ${w.wt.km + w.czw.km} km</summary>
       <p><strong>Wt:</strong> ${esc(w.wt.opis)}</p><p><strong>Czw:</strong> ${esc(w.czw.opis)}</p></details>`;
   });
-  html += `</section><section class="karta"><h2>Zasada progresji</h2><p>Gdy we wszystkich seriach zrobisz górny zakres powtórzeń, następnym razem dołóż ciężar. Aplikacja podpowiada to przy każdym ćwiczeniu.</p></section>`;
+  html += `</section><section class="karta"><h2>Zasada progresji</h2><p>Gdy we wszystkich seriach zrobisz górny zakres powtórzeń, następnym razem dołóż ciężar. Aplikacja podpowiada to przy każdym ćwiczeniu. Co 4. tydzień lżejszy: seria mniej, żeby ciało nadrobiło regenerację.</p></section>`;
   ekran.innerHTML = html;
 }
 
@@ -410,12 +428,23 @@ async function skanuj(iso) {
 function postep() {
   const iso = dzisISO();
   const wpisy = Object.entries(D.waga).sort();
-  let html = `<h1>Postęp</h1><section class="karta"><h2>Waga</h2>
+  const cel = D.profil?.cel || CEL_WAGI;
+  let html = `<h1>Postęp</h1><section class="karta"><h2>Droga do ${cel} kg</h2>
     <div class="szukaj"><input id="nowa-waga" inputmode="decimal" placeholder="kg, dziś rano"><button id="zapisz-wage">Zapisz</button></div>
-    ${wykresWagi(wpisy)}`;
-  if (wpisy.length >= 2) {
-    const zmiana = wpisy[wpisy.length - 1][1] - wpisy[0][1];
-    html += `<p class="podtytul">Od ${wpisy[0][0]}: ${zmiana >= 0 ? '+' : ''}${zmiana.toFixed(1)} kg. Cel przy masie: około +0,25-0,5 kg na tydzień.</p>`;
+    ${wykresWagi(wpisy, cel)}`;
+  const t = trend(wpisy);
+  if (wpisy.length) {
+    const ost = wpisy[wpisy.length - 1][1];
+    const zostalo = cel - ost;
+    html += `<p>Teraz ${pl(ost)} kg, do celu ${zostalo > 0 ? pl(zostalo.toFixed(1)) + ' kg' : 'nic, cel osiągnięty'}.</p>`;
+    if (t) {
+      html += `<p>Tempo z ostatnich tygodni: <strong>${t >= 0 ? '+' : ''}${pl(t.toFixed(2))} kg/tydzień</strong>.`;
+      if (zostalo > 0 && t >= 0.1) html += ` W tym tempie ${cel} kg około ${dataPl(dodajDni(wpisy[wpisy.length - 1][0], (zostalo / t) * 7))}.`;
+      html += `</p>`;
+    }
+    html += `<p class="wskazowka">Zdrowe tempo bez rozstępów i z jak najmniejszym tłuszczem: 0,25-0,5 kg na tydzień (pas na wykresie). Waż się rano, po toalecie, 3 razy w tygodniu; liczy się trend, nie pojedynczy dzień.</p>`;
+    const k = korektaKalorii(t, wpisy, iso);
+    if (k) html += `<p>${esc(k.tekst)}</p><button class="glowny" id="korekta" data-o="${k.o}">${k.o > 0 ? '+' : ''}${k.o} kcal dziennie</button>`;
   }
   html += `</section><section class="karta"><h2>Najlepsze ciężary</h2><ul class="lista">`;
   const rekordy = {};
@@ -428,7 +457,7 @@ function postep() {
   html += r.length ? r.map(([n, kg]) => `<li><span>${esc(n)}</span><span>${kg} kg</span></li>`).join('') : '<li class="wskazowka">Pojawią się po pierwszym treningu.</li>';
   let km = 0;
   for (const d of Object.values(D.dni)) km += Number(d.bieg?.km) || 0;
-  html += `</ul></section><section class="karta"><h2>Bieganie</h2><p>Razem: ${km.toFixed(1)} km</p></section>`;
+  html += `</ul></section><section class="karta"><h2>Bieżnia</h2><p>Razem: ${km.toFixed(1)} km</p></section>`;
   ekran.innerHTML = html;
   $('#zapisz-wage').onclick = () => {
     const kg = Number($('#nowa-waga').value.replace(',', '.'));
@@ -437,14 +466,74 @@ function postep() {
     zapisz();
     postep();
   };
+  $('#korekta')?.addEventListener('click', (e) => {
+    D.profil.korekta = (D.profil.korekta || 0) + Number(e.target.dataset.o);
+    D.profil.korektaData = iso;
+    zapisz();
+    postep();
+  });
 }
 
-function wykresWagi(wpisy) {
-  if (wpisy.length < 2) return '<p class="wskazowka">Waż się rano, po toalecie, 2-3 razy w tygodniu.</p>';
-  const w = 320, h = 120, v = wpisy.map((x) => x[1]);
-  const min = Math.min(...v) - 0.5, max = Math.max(...v) + 0.5;
-  const pkt = v.map((y, i) => `${(i / (v.length - 1)) * w},${h - ((y - min) / (max - min)) * h}`).join(' ');
-  return `<svg viewBox="0 0 ${w} ${h}" class="wykres"><polyline points="${pkt}" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>`;
+const pl = (x) => String(x).replace('.', ',');
+const dodajDni = (iso, n) => dataISO(new Date(new Date(iso).getTime() + n * 86400000));
+const dataPl = (iso) => new Date(iso).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short', year: 'numeric' });
+const dniMiedzy = (a, b) => (new Date(b) - new Date(a)) / 86400000;
+
+// kg na tydzień z regresji liniowej ważeń z ostatnich 21 dni; null, gdy danych za mało na wniosek
+function trend(wpisy) {
+  if (!wpisy.length) return null;
+  const koniec = wpisy[wpisy.length - 1][0];
+  const okno = wpisy.filter(([d]) => dniMiedzy(d, koniec) <= 21);
+  if (okno.length < 4 || dniMiedzy(okno[0][0], koniec) < 10) return null;
+  const xs = okno.map(([d]) => dniMiedzy(okno[0][0], d)), ys = okno.map(([, y]) => y);
+  const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length;
+  let l = 0, m = 0;
+  xs.forEach((x, i) => { l += (x - mx) * (ys[i] - my); m += (x - mx) ** 2; });
+  return (l / m) * 7;
+}
+
+// Korekta co najmniej 14 dni po poprzedniej, bo waga potrzebuje czasu, żeby pokazać skutek zmiany
+function korektaKalorii(t, wpisy, iso) {
+  if (t == null || !D.profil) return null;
+  if (D.profil.korektaData && dniMiedzy(D.profil.korektaData, iso) < 14) return null;
+  if (dniMiedzy(wpisy[0][0], iso) < 14) return null;
+  if (t < 0.2) return { o: 150, tekst: 'Waga rośnie wolniej niż 0,2 kg na tydzień. Dodaj kalorie.' };
+  if (t > 0.6) return { o: -150, tekst: 'Waga rośnie szybciej niż 0,5 kg na tydzień, czyli więcej tłuszczu niż mięśni. Odejmij trochę.' };
+  return null;
+}
+
+// Wykres całej drogi: pas zdrowego tempa od pierwszego ważenia do celu, linia celu i faktyczne ważenia.
+function wykresWagi(wpisy, cel) {
+  if (!wpisy.length) return '<p class="wskazowka">Zapisz pierwsze ważenie, a pojawi się droga do celu.</p>';
+  const [d0, w0] = wpisy[0];
+  const tygodnie = Math.max(4, Math.abs(cel - w0) / 0.25);
+  const dKoniec = Math.max(tygodnie * 7, dniMiedzy(d0, wpisy[wpisy.length - 1][0]) + 7);
+  const W = 340, H = 190, L = 34, P = 8, G = 22, B = 22;
+  const v = wpisy.map((x) => x[1]);
+  const min = Math.floor(Math.min(...v, cel) - 1), max = Math.ceil(Math.max(...v, cel) + 1);
+  const x = (dni) => L + (dni / dKoniec) * (W - L - P);
+  const y = (kg) => G + (1 - (kg - min) / (max - min)) * (H - G - B);
+  const kierunek = cel >= w0 ? 1 : -1;
+  const doCelu = (tempo) => Math.min(dKoniec, (Math.abs(cel - w0) / tempo) * 7);
+  // pas 0,25-0,5 kg/tydz.: górna i dolna krawędź dochodzą do celu i dalej idą poziomo
+  const krawedz = (tempo) => [[0, w0], [doCelu(tempo), w0 + kierunek * (doCelu(tempo) / 7) * tempo], [dKoniec, cel]];
+  const szybka = krawedz(0.5), wolna = krawedz(0.25);
+  const pas = [...szybka, ...wolna.reverse()].map(([dd, kg]) => `${x(dd).toFixed(1)},${y(Math.abs(kg - w0) > Math.abs(cel - w0) ? cel : kg).toFixed(1)}`).join(' ');
+  const pkt = wpisy.map(([d, kg]) => [x(dniMiedzy(d0, d)), y(kg), d, kg]);
+  const ost = pkt[pkt.length - 1];
+  return `<svg viewBox="0 0 ${W} ${H}" class="wykres" role="img" aria-label="Waga od ${w0} kg do celu ${cel} kg">
+    <polygon points="${pas}" class="w-pas"/>
+    <line x1="${L}" x2="${W - P}" y1="${y(cel)}" y2="${y(cel)}" class="w-cel"/>
+    <text x="${W - P}" y="${y(cel) - 6}" text-anchor="end" class="w-opis">cel ${cel} kg</text>
+    <text x="${L - 6}" y="${y(max) + 4}" text-anchor="end" class="w-os">${max}</text>
+    <text x="${L - 6}" y="${y(min) + 4}" text-anchor="end" class="w-os">${min}</text>
+    <line x1="${L}" x2="${W - P}" y1="${y(min)}" y2="${y(min)}" class="w-osl"/>
+    <text x="${L}" y="${H - 4}" class="w-os">${dataPl(d0)}</text>
+    <text x="${W - P}" y="${H - 4}" text-anchor="end" class="w-os">${dataPl(dodajDni(d0, dKoniec))}</text>
+    ${pkt.length > 1 ? `<polyline points="${pkt.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" class="w-linia"/>` : ''}
+    ${pkt.map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="4" class="w-pkt"><title>${p[2]}: ${p[3]} kg</title></circle>`).join('')}
+    <text x="${Math.min(ost[0] + 8, W - 60)}" y="${ost[1] + 16}" class="w-opis">${pl(ost[3])} kg</text>
+  </svg>`;
 }
 
 // ---------- profil ----------
@@ -457,16 +546,17 @@ function profil() {
       <label>Wzrost (cm)<input id="p-wzrost" inputmode="numeric" value="${esc(p.wzrost ?? '')}"></label></div>
       <div class="pola"><label>Wiek<input id="p-wiek" inputmode="numeric" value="${esc(p.wiek ?? '')}"></label>
       <label>Płeć<select id="p-plec"><option value="m"${p.plec !== 'k' ? ' selected' : ''}>mężczyzna</option><option value="k"${p.plec === 'k' ? ' selected' : ''}>kobieta</option></select></label></div>
-      <label>Start planu<input id="p-start" type="date" value="${esc(p.start ?? dzisISO())}"></label>
+      <div class="pola"><label>Cel wagi (kg)<input id="p-cel" inputmode="decimal" value="${esc(p.cel ?? CEL_WAGI)}"></label>
+      <label>Start planu<input id="p-start" type="date" value="${esc(p.start ?? START_PLANU)}"></label></div>
       <button class="glowny" id="p-zapisz">Zapisz</button>
     </section>
     ${D.profil ? `<section class="karta"><h2>Cele na dziś</h2>${(() => { const c = cele(dzisISO()); return `<p>${c.kcal} kcal · białko ${c.b} g · węgle ${c.w} g · tłuszcz ${c.t} g</p>`; })()}
-      <p class="wskazowka">Zapotrzebowanie ze wzoru Mifflina-St Jeora, plus 300 kcal na masę i dodatek w dni biegowe. Jeśli przez 2 tygodnie waga stoi, dodaj 150-200 kcal: wpisz trochę wyższą wagę.</p></section>
+      <p class="wskazowka">Zapotrzebowanie ze wzoru Mifflina-St Jeora, plus 300 kcal na masę i dodatek w dni biegowe${p.korekta ? `, korekta z trendu ${p.korekta > 0 ? '+' : ''}${p.korekta} kcal` : ''}. Białko 2 g na kg. Zakładka Postęp podpowie korektę, gdy waga rośnie za wolno albo za szybko.</p></section>
     <section class="karta"><h2>Kopia danych</h2><p class="wskazowka">Dane są tylko na tym telefonie. Usunięcie aplikacji z ekranu głównego może je skasować.</p>
       <div class="przyciski"><button id="eksport">Eksportuj</button><button id="import">Importuj</button></div></section>` : ''}`;
   $('#p-zapisz').onclick = () => {
     const n = (id) => Number($(id).value.replace(',', '.'));
-    const nowy = { waga: n('#p-waga'), wzrost: n('#p-wzrost'), wiek: n('#p-wiek'), plec: $('#p-plec').value, start: $('#p-start').value };
+    const nowy = { waga: n('#p-waga'), wzrost: n('#p-wzrost'), wiek: n('#p-wiek'), plec: $('#p-plec').value, start: $('#p-start').value, cel: n('#p-cel') || CEL_WAGI, korekta: p.korekta || 0, korektaData: p.korektaData, plan2: true };
     if (!nowy.waga || !nowy.wzrost || !nowy.wiek) return alert('Uzupełnij wagę, wzrost i wiek.');
     D.profil = nowy;
     D.waga[dzisISO()] ??= nowy.waga;

@@ -18,9 +18,9 @@ s.on('console', (m) => m.type() === 'error' && bledy.push(m.text()));
 
 await s.goto(URL);
 ok(await s.isVisible('#p-waga'), 'pierwsze uruchomienie pokazuje profil');
-await s.fill('#p-waga', '70');
-await s.fill('#p-wzrost', '180');
-await s.fill('#p-wiek', '30');
+await s.fill('#p-waga', '64');
+await s.fill('#p-wzrost', '177');
+await s.fill('#p-wiek', '22');
 await s.fill('#p-start', '2026-12-07');
 await s.click('#p-zapisz');
 await s.screenshot({ path: `${OUT}/1-dzis.png`, fullPage: true });
@@ -33,7 +33,11 @@ const pola = await s.$$('.seria input');
 await pola[0].fill('60'); await pola[1].fill('8');
 await s.screenshot({ path: `${OUT}/0-silownia.png` });
 await s.evaluate(() => { window.dzisISO = () => '2026-12-14'; pokaz('dzis'); });
-ok((await s.textContent('.wskazowka')).includes('60'), 'tydzień później podpowiada ostatni ciężar');
+ok((await s.textContent('.cwiczenie .wskazowka')).includes('60'), 'tydzień później podpowiada ostatni ciężar');
+
+// tydzień 4 lżejszy: przysiad 3 serie zamiast 4
+await s.evaluate(() => { window.dzisISO = () => '2026-12-28'; pokaz('dzis'); });
+ok((await s.$$('.cwiczenie:first-of-type .seria')).length === 3 && (await s.textContent('#ekran')).includes('lżejszy'), 'tydzień 4 lżejszy, seria mniej');
 
 // wtorek = bieg, tydzień 2
 await s.evaluate(() => { window.dzisISO = () => '2026-12-15'; pokaz('dzis'); });
@@ -70,7 +74,16 @@ await s.click('#wstecz'); await s.click('#zamknij');
 await s.click('[data-widok="plan"]');
 await s.screenshot({ path: `${OUT}/4-plan.png`, fullPage: true });
 await s.click('[data-widok="postep"]');
-await s.fill('#nowa-waga', '70.6'); await s.click('#zapisz-wage');
+// ważenia przez 3 tygodnie, prawie bez zmian: trend, wykres i podpowiedź +150 kcal
+const kcalPrzed = await s.evaluate(() => cele('2026-12-28').kcal);
+await s.evaluate(() => { D.waga = {}; [['2026-12-07', 64], ['2026-12-11', 64.1], ['2026-12-15', 64], ['2026-12-19', 64.2], ['2026-12-23', 64.1], ['2026-12-28', 64.2]].forEach(([d, kg]) => (D.waga[d] = kg)); window.dzisISO = () => '2026-12-28'; pokaz('postep'); });
+ok((await s.$$('.wykres .w-pas, .wykres .w-cel, .wykres .w-pkt')).length === 8, 'wykres z pasem zdrowego tempa i linią celu');
+ok((await s.textContent('#ekran')).includes('Droga do 75 kg'), 'cel 75 kg');
+await s.screenshot({ path: `${OUT}/5a-postep-wolno.png`, fullPage: true });
+await s.click('#korekta');
+ok(await s.evaluate((k) => cele('2026-12-28').kcal - k, kcalPrzed) >= 140, 'korekta +150 kcal działa');
+ok(!(await s.isVisible('#korekta')), 'kolejna korekta dopiero po 14 dniach');
+await s.fill('#nowa-waga', '64.6'); await s.click('#zapisz-wage');
 await s.screenshot({ path: `${OUT}/5-postep.png`, fullPage: true });
 
 // po przeładowaniu dane zostają, offline aplikacja się otwiera

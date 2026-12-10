@@ -1,38 +1,37 @@
-// Plan treningowy: full body pon/śr/pt, bieg wt/czw, weekend wolny.
+// Plan pod masę: full body pon/śr/pt, bieżnia wt/czw, weekend wolny. Każda sesja mieści się w godzinie (7:00-8:00).
 // Zakres powtórzeń [od, do] napędza podwójną progresję: gdy wszystkie serie dojdą do "do", więcej kg.
+// Każde ćwiczenie ma inne obciążenie w tygodniu: A ciężej (6-8), B średnio (8-12), C lżej i więcej powtórzeń (10-15).
 
 const PLAN_SILOWY = {
   A: {
-    nazwa: 'Full body A',
+    nazwa: 'Full body A (ciężko)',
     cwiczenia: [
-      { nazwa: 'Przysiad ze sztangą', serie: 4, powt: [5, 8], krok: 5, przerwa: 180 },
+      { nazwa: 'Przysiad ze sztangą', serie: 4, powt: [6, 8], krok: 5, przerwa: 150 },
       { nazwa: 'Wyciskanie sztangi leżąc', serie: 4, powt: [6, 8], krok: 2.5, przerwa: 150 },
-      { nazwa: 'Wiosłowanie sztangą w opadzie', serie: 3, powt: [8, 10], krok: 2.5, przerwa: 120 },
-      { nazwa: 'Wyciskanie hantli nad głowę siedząc', serie: 3, powt: [8, 10], krok: 2, przerwa: 90 },
+      { nazwa: 'Wiosłowanie sztangą w opadzie', serie: 3, powt: [6, 8], krok: 2.5, przerwa: 120 },
       { nazwa: 'Uginanie nóg leżąc', serie: 3, powt: [10, 12], krok: 2.5, przerwa: 75 },
-      { nazwa: 'Plank (sekundy)', serie: 3, powt: [40, 60], krok: 0, przerwa: 60 },
+      { nazwa: 'Unoszenie hantli bokiem', serie: 3, powt: [12, 15], krok: 1, przerwa: 60 },
     ],
   },
   B: {
-    nazwa: 'Full body B',
+    nazwa: 'Full body B (średnio)',
     cwiczenia: [
-      { nazwa: 'Martwy ciąg', serie: 3, powt: [4, 6], krok: 5, przerwa: 180 },
-      { nazwa: 'Wyciskanie hantli na ławce skośnej', serie: 3, powt: [8, 10], krok: 2, przerwa: 120 },
+      { nazwa: 'Rumuński martwy ciąg', serie: 3, powt: [8, 10], krok: 5, przerwa: 120 },
+      { nazwa: 'Wyciskanie hantli na ławce skośnej', serie: 3, powt: [8, 12], krok: 2, przerwa: 90 },
       { nazwa: 'Podciąganie na drążku', serie: 4, powt: [6, 10], krok: 2.5, przerwa: 120 },
-      { nazwa: 'Wykroki bułgarskie (na nogę)', serie: 3, powt: [8, 10], krok: 2, przerwa: 90 },
-      { nazwa: 'Unoszenie hantli bokiem', serie: 3, powt: [12, 15], krok: 1, przerwa: 60 },
-      { nazwa: 'Uginanie ramion ze sztangą', serie: 3, powt: [10, 12], krok: 2.5, przerwa: 60 },
+      { nazwa: 'Wykroki bułgarskie (na nogę)', serie: 3, powt: [8, 12], krok: 2, przerwa: 90 },
+      { nazwa: 'Uginanie ramion z hantlami', serie: 3, powt: [10, 12], krok: 1, przerwa: 60 },
     ],
   },
   C: {
-    nazwa: 'Full body C',
+    nazwa: 'Full body C (lżej, więcej powtórzeń)',
     cwiczenia: [
-      { nazwa: 'Przysiad przedni lub hack', serie: 3, powt: [8, 10], krok: 5, przerwa: 150 },
-      { nazwa: 'Wyciskanie żołnierskie', serie: 4, powt: [6, 8], krok: 2.5, przerwa: 150 },
-      { nazwa: 'Wiosłowanie hantlem jednorącz', serie: 3, powt: [8, 12], krok: 2, przerwa: 90 },
-      { nazwa: 'Rumuński martwy ciąg', serie: 3, powt: [8, 10], krok: 5, przerwa: 120 },
+      { nazwa: 'Wypychanie nóg na suwnicy', serie: 3, powt: [10, 15], krok: 10, przerwa: 90 },
+      { nazwa: 'Wyciskanie hantli nad głowę siedząc', serie: 3, powt: [8, 12], krok: 2, przerwa: 90 },
+      { nazwa: 'Ściąganie drążka wyciągu do klatki', serie: 3, powt: [10, 12], krok: 2.5, przerwa: 75 },
       { nazwa: 'Pompki na poręczach', serie: 3, powt: [8, 12], krok: 2.5, przerwa: 90 },
-      { nazwa: 'Wznosy nóg w zwisie', serie: 3, powt: [10, 15], krok: 0, przerwa: 60 },
+      { nazwa: 'Prostowanie ramion na wyciągu', serie: 2, powt: [12, 15], krok: 2.5, przerwa: 60 },
+      { nazwa: 'Wznosy nóg w zwisie', serie: 2, powt: [10, 15], krok: 0, przerwa: 60 },
     ],
   },
 };
@@ -40,20 +39,27 @@ const PLAN_SILOWY = {
 // Dzień tygodnia JS (0 = niedziela) -> co jest w planie
 const TYDZIEN = { 1: 'A', 2: 'bieg-wt', 3: 'B', 4: 'bieg-czw', 5: 'C', 6: 'wolne', 0: 'wolne' };
 
-// 12 tygodni od bazy 10 km. Bez weekendowego długiego biegu najdłuższy bieg jest w czwartek.
-// Co 4. tydzień lżejszy, żeby organizm nadążył z adaptacją przy jednoczesnej siłowni i nadwyżce kalorii.
-// Tempo opisowe: "rozmowa" = da się mówić pełnymi zdaniami, "próg" = da się powiedzieć kilka słów.
+// Co 4. tydzień lżejszy: o jedną serię mniej w każdym ćwiczeniu, ten sam ciężar, krótszy bieg.
+const TYDZIEN_LZEJSZY = (t) => t % 4 === 3;
+
+// Bieżnia, 12 tygodni. Cel to kondycja i serce, nie dystans: przy masie długie biegi zjadają nadwyżkę.
+// Najdłużej 40 minut, żeby z rozgrzewką i prysznicem zdążyć na 8:00. Nachylenie 1% oddaje bieg na zewnątrz.
+// km to orientacyjny dystans do kalorii; wpisz faktyczny z bieżni.
 const PLAN_BIEGOWY = [
-  { wt: { km: 6, opis: '6 km w tempie rozmowy + 6 x 20 s przebieżki' }, czw: { km: 8, opis: '8 km spokojnie, w tempie rozmowy' } },
-  { wt: { km: 7, opis: '2 km rozgrzewki, 2 x 10 min w tempie progowym (2 min truchtu przerwy), 1 km schłodzenia' }, czw: { km: 9, opis: '9 km spokojnie' } },
-  { wt: { km: 7, opis: '2 km rozgrzewki, 6 x 400 m szybko (200 m truchtu), 2 km schłodzenia' }, czw: { km: 11, opis: '11 km spokojnie' } },
-  { wt: { km: 5, opis: 'Tydzień lżejszy: 5 km w tempie rozmowy' }, czw: { km: 8, opis: 'Tydzień lżejszy: 8 km spokojnie' } },
-  { wt: { km: 8, opis: '2 km rozgrzewki, 3 x 8 min w tempie progowym (2 min truchtu), 2 km schłodzenia' }, czw: { km: 12, opis: '12 km spokojnie' } },
-  { wt: { km: 8, opis: '2 km rozgrzewki, 5 x 800 m szybko (400 m truchtu), 2 km schłodzenia' }, czw: { km: 13, opis: '13 km spokojnie, ostatnie 2 km żwawiej' } },
-  { wt: { km: 9, opis: '2 km rozgrzewki, 25 min ciągłe w tempie progowym, 2 km schłodzenia' }, czw: { km: 15, opis: '15 km spokojnie, picie co 5 km' } },
-  { wt: { km: 6, opis: 'Tydzień lżejszy: 6 km w tempie rozmowy + przebieżki' }, czw: { km: 10, opis: 'Tydzień lżejszy: 10 km spokojnie' } },
-  { wt: { km: 9, opis: '2 km rozgrzewki, 4 x 1 km szybko (400 m truchtu), 2 km schłodzenia' }, czw: { km: 16, opis: '16 km spokojnie' } },
-  { wt: { km: 10, opis: '2 km rozgrzewki, 2 x 15 min w tempie progowym (3 min truchtu), 2 km schłodzenia' }, czw: { km: 18, opis: '18 km spokojnie, żel lub banan po 10 km' } },
-  { wt: { km: 10, opis: '2 km rozgrzewki, 6 x 800 m szybko (400 m truchtu), 2 km schłodzenia' }, czw: { km: 19, opis: '19 km spokojnie' } },
-  { wt: { km: 7, opis: 'Tydzień lżejszy: 7 km w tempie rozmowy' }, czw: { km: 12, opis: 'Tydzień lżejszy: 12 km spokojnie' } },
+  { wt: { km: 4.5, opis: '30 min w tempie rozmowy, nachylenie 1%' }, czw: { km: 5, opis: '30 min spokojnie + 5 x 20 s szybciej (1 min marszu)' } },
+  { wt: { km: 5, opis: '5 min rozgrzewki, 6 x 1 min szybko / 2 min truchtu, 5 min schłodzenia' }, czw: { km: 5.5, opis: '35 min w tempie rozmowy' } },
+  { wt: { km: 5, opis: '5 min rozgrzewki, 3 x 5 min w tempie progowym (2 min truchtu), 5 min schłodzenia' }, czw: { km: 6, opis: '35 min spokojnie, ostatnie 5 min żwawiej' } },
+  { wt: { km: 4, opis: 'Tydzień lżejszy: 25 min w tempie rozmowy' }, czw: { km: 4, opis: 'Tydzień lżejszy: 25 min spokojnie' } },
+  { wt: { km: 5.5, opis: '5 min rozgrzewki, 8 x 1 min szybko / 1,5 min truchtu, 5 min schłodzenia' }, czw: { km: 6, opis: '40 min w tempie rozmowy' } },
+  { wt: { km: 5.5, opis: '5 min rozgrzewki, 2 x 8 min w tempie progowym (2 min truchtu), 5 min schłodzenia' }, czw: { km: 6, opis: '40 min spokojnie' } },
+  { wt: { km: 5.5, opis: '5 min rozgrzewki, 6 x 90 s pod górę 5% (90 s marszu), 5 min schłodzenia' }, czw: { km: 6.5, opis: '40 min spokojnie, ostatnie 5 min żwawiej' } },
+  { wt: { km: 4, opis: 'Tydzień lżejszy: 25 min w tempie rozmowy' }, czw: { km: 4.5, opis: 'Tydzień lżejszy: 30 min spokojnie' } },
+  { wt: { km: 6, opis: '5 min rozgrzewki, 5 x 2 min szybko / 2 min truchtu, 5 min schłodzenia' }, czw: { km: 6.5, opis: '40 min w tempie rozmowy' } },
+  { wt: { km: 6, opis: '5 min rozgrzewki, 20 min ciągłe w tempie progowym, 5 min schłodzenia' }, czw: { km: 6.5, opis: '40 min spokojnie' } },
+  { wt: { km: 6, opis: '5 min rozgrzewki, 8 x 90 s pod górę 5% (90 s marszu), 5 min schłodzenia' }, czw: { km: 7, opis: '40 min spokojnie, ostatnie 10 min żwawiej' } },
+  { wt: { km: 4, opis: 'Tydzień lżejszy: 25 min w tempie rozmowy' }, czw: { km: 4.5, opis: 'Tydzień lżejszy: 30 min spokojnie' } },
 ];
+
+// Start nowego planu (zlecenie z 10.12.2026). Profil ze starszą datą startu przesuwa się na ten dzień.
+const START_PLANU = '2026-12-14';
+const CEL_WAGI = 75;
